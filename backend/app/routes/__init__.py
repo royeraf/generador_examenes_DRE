@@ -32,6 +32,7 @@ from app.routes.metricas import router as metricas_router
 from app.routes.gestion_estudiantes import router as gestion_estudiantes_router
 from app.routes.monitoreo import router as monitoreo_router
 from app.routes.escala import router as escala_router
+from app.routes.realtime import router as realtime_router
 
 
 def create_api_router() -> APIRouter:
@@ -160,6 +161,15 @@ def create_api_router() -> APIRouter:
     api_router.include_router(
         escala_router,
         tags=["Escala de Calificación"]
+    )
+
+    # ==========================================================================
+    # MÓDULO: TIEMPO REAL (WebSocket)
+    # ==========================================================================
+    api_router.include_router(
+        realtime_router,
+        prefix="/realtime",
+        tags=["Tiempo Real"]
     )
 
     return api_router

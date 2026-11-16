@@ -7,6 +7,7 @@ import os
 from app.core.config import get_settings
 from app.routes import api_router
 from app.core.database import init_db
+from app.realtime import bus
 
 settings = get_settings()
 
@@ -41,7 +42,16 @@ async def no_cache_api(request: Request, call_next):
 # Initialize database on startup
 @app.on_event("startup")
 async def startup_event():
-    await init_db()
+    if settings.auto_migrate:
+        await init_db()
+    # Un poller del outbox por worker: así un evento publicado en cualquier
+    # proceso llega a todas las conexiones WebSocket del servidor.
+    await bus.iniciar()
+
+
+@app.on_event("shutdown")
+async def shutdown_event():
+    await bus.detener()
 
 # ==========================================
 # API ROUTES - Usando router central

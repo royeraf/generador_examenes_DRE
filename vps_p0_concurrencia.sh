@@ -36,76 +36,18 @@ fail() { echo "    ERROR: $1" >&2; exit 1; }
 mkdir -p "$BACKUP_DIR"
 
 # ─── Patcher reutilizable (lo usan el script y el watchdog) ─────────────────
-cat > "$PATCHER" <<'PY'
-#!/usr/bin/env python3
-"""Inserta el bloque `location ^~ /api/` en el server{} 443 de sieva.
-
-Idempotente: si el bloque ya está, no hace nada. Pensado para ejecutarse
-también desde el watchdog cuando ngxconf regenera el vhost.
-"""
-import re
-import sys
-
-path = sys.argv[1]
-lines = open(path).read().splitlines(keepends=True)
-
-if any("location ^~ /api/" in l for l in lines):
-    sys.exit(0)
-
-BLOQUE = """    # P0-concurrencia: /api va directo a gunicorn, sin Apache ni cache de nginx.
-    # Evita el proxy_cache_lock (serializaba peticiones a la misma URL) y el
-    # salto nginx -> Apache -> gunicorn (TLS nuevo por request, sin keepalive).
-    location ^~ /api/ {
-        proxy_pass http://127.0.0.1:8000;
-        proxy_http_version 1.1;
-        proxy_set_header Connection "";
-        proxy_set_header Host $http_host;
-        proxy_set_header X-Real-IP $remote_addr;
-        proxy_set_header X-Forwarded-For $proxy_add_x_forwarded_for;
-        proxy_set_header X-Forwarded-Proto $scheme;
-        proxy_cache off;
-        proxy_read_timeout 300s;
-        proxy_send_timeout 300s;
-        proxy_connect_timeout 10s;
-        client_max_body_size 15m;
-    }
-
-"""
-
-inicio = None
-for i, linea in enumerate(lines):
-    if re.match(r"\s*listen\s+[0-9.]+:443\s+ssl\s*;", linea):
-        for j in range(i, min(i + 15, len(lines))):
-            if re.match(r"\s*server_name\s", lines[j]) and "sieva.drehuanuco.gob.pe" in lines[j]:
-                inicio = i
-                break
-    if inicio is not None:
-        break
-
-if inicio is None:
-    sys.exit("No se encontró el server{} 443 de sieva.drehuanuco.gob.pe")
-
-destino = None
-for k in range(inicio, len(lines)):
-    if re.match(r"\s*location\s", lines[k]):
-        destino = k
-        break
-    if re.match(r"\s*server\s*\{", lines[k]) and k != inicio:
-        break
-
-if destino is None:
-    sys.exit("No se encontró un location dentro del server{} 443")
-
-lines.insert(destino, BLOQUE)
-open(path, "w").writelines(lines)
-print("insertado antes de la línea %d" % (destino + 1))
-PY
-chmod 750 "$PATCHER"
+# Fuente única en el repo: deploy/sieva_api_direct.py. Restaura los DOS bloques
+# (`/api/` y `/api/realtime/ws`); si solo restaurara el primero, los WebSockets
+# dejarían de conectar tras cada regeneración de ngxconf.
+REPO_DIR="$(cd "$(dirname "$0")" && pwd)"
+[ -f "$REPO_DIR/deploy/sieva_api_direct.py" ] || fail "Falta $REPO_DIR/deploy/sieva_api_direct.py"
+install -m 750 "$REPO_DIR/deploy/sieva_api_direct.py" "$PATCHER"
+ok "patcher instalado desde deploy/sieva_api_direct.py"
 
 # ─── 1. nginx: bloque /api ──────────────────────────────────────────────────
 info "1/4 nginx — /api/ directo a gunicorn:8000"
 
-if grep -q "location ^~ /api/" "$VHOST"; then
+if grep -qE "location[[:space:]]+\^~[[:space:]]+/api/[[:space:]]*\{" "$VHOST"; then
     ok "bloque /api ya presente (sin cambios)"
 else
     cp -a "$VHOST" "$BACKUP_DIR/vhost.$TS"
@@ -209,7 +151,10 @@ exec 9>/run/sieva-api-direct.lock
 flock -n 9 || exit 0
 
 [ -f "$VHOST" ] || exit 0
-grep -q "location ^~ /api/" "$VHOST" && exit 0
+# Solo sale si están los DOS bloques (API y WebSocket).
+grep -qE "location[[:space:]]+\^~[[:space:]]+/api/[[:space:]]*\{" "$VHOST" \
+    && grep -qE "location[[:space:]]+\^~[[:space:]]+/api/realtime/ws[[:space:]]*\{" "$VHOST" \
+    && exit 0
 
 # No parchear mientras ngxconf está escribiendo el archivo.
 if [ $(( $(date +%s) - $(stat -c %Y "$VHOST") )) -lt 3 ]; then
@@ -267,7 +212,8 @@ fi
 
 # ─── Verificación ───────────────────────────────────────────────────────────
 info "Verificación"
-echo "    bloque /api en el vhost:  $(grep -c 'location ^~ /api/' "$VHOST")"
+echo "    bloque /api en el vhost:  $(grep -cE 'location[[:space:]]+\^~[[:space:]]+/api/[[:space:]]*\{' "$VHOST")"
+echo "    bloque ws en el vhost:    $(grep -cE 'location[[:space:]]+\^~[[:space:]]+/api/realtime/ws[[:space:]]*\{' "$VHOST")"
 echo "    cache_lock en yml:        $(grep 'cache_lock_enable' "$YML" 2>/dev/null || echo 'n/a')"
 echo "    procesos gunicorn:        $(pgrep -c -f 'bin/gunicorn' 2>/dev/null || echo '?') (1 master + 8 workers)"
 echo "    unit:                     $(grep -o -- '-w [0-9]*' "$UNIT" | head -1)"

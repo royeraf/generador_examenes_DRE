@@ -63,6 +63,30 @@ class Settings(BaseSettings):
     algorithm: str = "HS256"
     access_token_expire_minutes: int = 60 * 8  # 8 hours
 
+    # Tiempo real (WebSocket)
+    # Se puede desactivar sin tocar código: REALTIME_ENABLED=false (el bus deja
+    # de leer el outbox y /api/realtime/ticket responde 503).
+    realtime_enabled: bool = os.getenv("REALTIME_ENABLED", "true").strip().lower() not in (
+        "0", "false", "no", "off",
+    )
+    # Intervalo del poller del outbox por worker. 500 ms = latencia percibida
+    # menor al segundo sin cargar la base (una consulta por worker y ciclo).
+    realtime_poll_ms: int = int(os.getenv("REALTIME_POLL_MS", "500"))
+    # Vida del ticket de handshake del socket: solo viaja en la URL de
+    # conexión, así que debe caducar rápido.
+    realtime_ticket_ttl_seconds: int = int(os.getenv("REALTIME_TICKET_TTL", "60"))
+    # Revalidación de la sesión (jti) mientras el socket está abierto.
+    realtime_session_check_seconds: int = int(os.getenv("REALTIME_SESSION_CHECK", "60"))
+    # Eventos conservados en el outbox (los últimos N) para replay acotado.
+    realtime_outbox_max_rows: int = int(os.getenv("REALTIME_OUTBOX_MAX_ROWS", "5000"))
+
+    # Aplicar migraciones de Alembic en el arranque de cada worker. En el VPS
+    # conviene AUTO_MIGRATE=false: deploy.sh ya ejecuta `alembic upgrade head`
+    # y así 8 workers no compiten por migrar al reiniciar.
+    auto_migrate: bool = os.getenv("AUTO_MIGRATE", "true").strip().lower() not in (
+        "0", "false", "no", "off",
+    )
+
     # Login security (anti fuerza bruta)
     # Intentos fallidos permitidos por IP + identificador dentro de la ventana.
     login_max_attempts: int = int(os.getenv("LOGIN_MAX_ATTEMPTS", "5"))

@@ -18,7 +18,7 @@ import type {
   EstadisticasMonitoreo,
 } from '../types/monitoreo';
 
-const API_BASE_URL = import.meta.env.VITE_API_URL || (import.meta.env.PROD ? '/api' : 'http://localhost:8000/api');
+export const API_BASE_URL = import.meta.env.VITE_API_URL || (import.meta.env.PROD ? '/api' : 'http://localhost:8000/api');
 
 export const apiClient = axios.create({
   baseURL: API_BASE_URL,
@@ -1127,5 +1127,26 @@ export const monitoreoService = {
 
   async cerrarSesion(id: number): Promise<void> {
     await apiClient.post(`/monitoreo/sesiones/${id}/cerrar`)
+  },
+}
+
+// ─── Tiempo real (WebSocket) ────────────────────────────────────────────────
+export interface TicketTiempoReal {
+  ticket: string
+  canales: string[]
+  expires_in: number
+  poll_ms: number
+}
+
+export const realtimeService = {
+  /**
+   * Ticket de conexión del socket. Se firma con los canales ya autorizados
+   * por el servidor para los recursos pedidos.
+   */
+  async getTicket(asignacionIds: number[] = []): Promise<TicketTiempoReal> {
+    const response = await apiClient.post<TicketTiempoReal>('/realtime/ticket', {
+      asignacion_ids: asignacionIds,
+    })
+    return response.data
   },
 }

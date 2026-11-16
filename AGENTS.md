@@ -220,6 +220,12 @@ Usuarios de prueba disponibles en `USUARIOS_PRUEBA.md` — contraseña: `Test202
   El vhost lo regenera `ngxconf`; `/usr/local/sbin/sieva-api-direct.timer`
   reinyecta el bloque `/api/` cada 30 s. Cualquier cambio de ese bloque debe
   reflejarse también en `/usr/local/sbin/sieva-api-direct.py`.
+- El WebSocket vive en `/api/realtime/ws` y necesita su propio `location`
+  (`Connection: "upgrade"`, `proxy_read_timeout 3600s`), porque el bloque
+  `/api/` manda `Connection: ""` y rompe el handshake. El patcher
+  `deploy/sieva_api_direct.py` inserta **los dos** bloques; si solo restaurara
+  `/api/`, los sockets dejarían de conectar tras cada regeneración del vhost.
+  Ver `docs/TIEMPO_REAL.md`.
 - El rate limit de login vive en `app/services/login_guard.py` y se ajusta con
   `LOGIN_MAX_*`; no hay rate limit general en el resto de endpoints.
 

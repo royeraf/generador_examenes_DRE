@@ -21,6 +21,8 @@ from app.models.usuario import Usuario
 from app.models.estudiante import Estudiante
 from app.models.enums import RolCodigo
 from app.api.dependencies import get_estudiante_user, get_current_active_user, require_role, require_modulo
+from app.realtime.canales import rol_autorizado
+from app.realtime.events import publicar_asignacion
 from app.services.examen_service import examen_service
 from app.services.examen_serializer import lecturas_dict, texto_concatenado, texto_plano
 from app.services.matricula_service import get_matricula_activa
@@ -301,6 +303,8 @@ async def iniciar_examen(
     # async-safe (sqlalchemy.exc.MissingGreenlet), así que de aquí en adelante solo
     # se usan estas variables planas, nunca los objetos ORM originales.
     estudiante_id = current_user.id
+    estudiante_codigo = current_user.codigo_estudiante or current_user.dni
+    estudiante_nombre = f"{current_user.nombres or ''} {current_user.apellidos or ''}".strip()
     asig_id = asig.id
     asig_intentos_permitidos = asig.intentos_permitidos
     asig_tipo_examen = asig.tipo_examen
@@ -342,9 +346,32 @@ async def iniciar_examen(
             db.add(intento)
             await db.flush()
             await db.refresh(intento)
-        return intento
+            return intento, True
+        return intento, False
 
-    intento = await con_reintento(db, _obtener_o_crear_intento)
+    intento, intento_creado = await con_reintento(db, _obtener_o_crear_intento)
+
+    # Valores planos: el intento puede venir de un closure que hizo rollback.
+    intento_id = intento.id
+    intento_numero = intento.numero_intento
+    intento_inicio_iso = _iso_peru(intento.fecha_inicio)
+
+    # Reporte en vivo: el docente ve aparecer al estudiante como "en progreso".
+    if intento_creado:
+        await publicar_asignacion(
+            db,
+            asignacion_id=asig_id,
+            tipo="intento.iniciado",
+            data={
+                "intento_id": intento_id,
+                "estudiante_id": estudiante_id,
+                "codigo": estudiante_codigo,
+                "estudiante": estudiante_nombre,
+                "numero_intento": intento_numero,
+                "estado": "en_progreso",
+                "fecha_inicio": intento_inicio_iso,
+            },
+        )
 
     # Obtener preguntas desde la tabla normalizada
     if asig_tipo_examen == "lectura":
@@ -370,10 +397,10 @@ async def iniciar_examen(
                 examen_service.preparar_preguntas(preguntas),
                 mezclar_preguntas=asig_mezclar_preguntas,
                 mezclar_alternativas=asig_mezclar_alternativas,
-                seed_base=f"{asig_id}:{intento.id}:lectura",
+                seed_base=f"{asig_id}:{intento_id}:lectura",
             ),
             "duracion_minutos": asig_duracion_minutos,
-            "intento_id": intento.id,
+            "intento_id": intento_id,
         }
     elif asig_tipo_examen == "matematica":
         ex_r = await db.execute(select(ExamenMatematica).where(ExamenMatematica.id == asig_examen_id))
@@ -398,10 +425,10 @@ async def iniciar_examen(
                 examen_service.preparar_preguntas(preguntas),
                 mezclar_preguntas=asig_mezclar_preguntas,
                 mezclar_alternativas=asig_mezclar_alternativas,
-                seed_base=f"{asig_id}:{intento.id}:matematica",
+                seed_base=f"{asig_id}:{intento_id}:matematica",
             ),
             "duracion_minutos": asig_duracion_minutos,
-            "intento_id": intento.id,
+            "intento_id": intento_id,
         }
     else:
         raise HTTPException(400, "Tipo de examen no soportado")
@@ -445,6 +472,8 @@ async def finalizar_intento(
 ):
     """Finaliza el intento, califica y actualiza el progreso."""
     estudiante_id = current_user.id  # ver nota de MissingGreenlet en iniciar_examen
+    estudiante_codigo = current_user.codigo_estudiante or current_user.dni
+    estudiante_nombre = f"{current_user.nombres or ''} {current_user.apellidos or ''}".strip()
 
     # Reclamo atómico: producción corre en tablas MyISAM, que ignoran SELECT ... FOR
     # UPDATE y no tienen rollback real, así que un "leer estado, luego decidir" no
@@ -477,7 +506,36 @@ async def finalizar_intento(
     asig_r = await db.execute(select(AsignacionExamen).where(AsignacionExamen.id == intento.asignacion_id))
     asig = asig_r.scalars().first()
 
-    return await examen_service.calificar_y_persistir(db, intento, asig, data.respuestas)
+    # Valores planos capturados antes de calificar (la calificación hace flush).
+    asignacion_id = intento.asignacion_id
+    numero_intento = intento.numero_intento
+    fecha_fin_iso = _iso_peru(intento.fecha_fin)
+
+    resultado = await examen_service.calificar_y_persistir(db, intento, asig, data.respuestas)
+
+    # Reporte en vivo: el docente ve el intento pasar a "completado" con su nota.
+    await publicar_asignacion(
+        db,
+        asignacion_id=asignacion_id,
+        tipo="intento.finalizado",
+        data={
+            "intento_id": intento_id,
+            "estudiante_id": estudiante_id,
+            "codigo": estudiante_codigo,
+            "estudiante": estudiante_nombre,
+            "numero_intento": numero_intento,
+            "estado": "completado",
+            "puntaje": resultado.get("puntaje_total"),
+            "correctas": resultado.get("preguntas_correctas"),
+            "total": resultado.get("preguntas_total"),
+            "nivel_logro": resultado.get("nivel_logro"),
+            "nota_vigesimal": resultado.get("nota_vigesimal"),
+            "nivel_cneb": resultado.get("nivel_cneb"),
+            "fecha": fecha_fin_iso,
+        },
+    )
+
+    return resultado
 
 
 @router.get("/estudiante/examenes/{asignacion_id}/revision")
@@ -780,15 +838,12 @@ async def resultados_asignacion(
     if not asig:
         raise HTTPException(404, "Asignación no encontrada")
 
-    rol = RolCodigo(current_user.rol_codigo)
-    DRE_ROLES = {RolCodigo.ESPECIALISTA_DRE_COMUNICACION, RolCodigo.ESPECIALISTA_DRE_MATEMATICA}
-    GESTORES_IE = {RolCodigo.DIRECTOR, RolCodigo.AUXILIAR}
-
-    is_creator = asig.asignado_por_id == current_user.id
-    is_gestor_ie = rol in GESTORES_IE and asig.institucion_educativa_id == current_user.institucion_educativa_id
-    is_dre = rol in DRE_ROLES
-
-    if not (is_creator or is_gestor_ie or is_dre):
+    if not rol_autorizado(
+        asig,
+        rol_codigo=current_user.rol_codigo,
+        usuario_id=current_user.id,
+        institucion_educativa_id=current_user.institucion_educativa_id,
+    ):
         raise HTTPException(403, "No tienes acceso a esta asignación")
 
     intentos_r = await db.execute(
@@ -828,6 +883,7 @@ async def resultados_asignacion(
     for estudiante, matricula, grado_nombre in estudiantes:
         intento = ultimo_intento_por_estudiante.get(estudiante.id)
         resultado.append({
+            "estudiante_id": estudiante.id,
             "estudiante": f"{estudiante.nombres or ''} {estudiante.apellidos or ''}".strip() or estudiante.codigo_estudiante,
             "codigo": estudiante.codigo_estudiante or estudiante.dni,
             "grado": grado_nombre,
@@ -840,6 +896,9 @@ async def resultados_asignacion(
             "correctas": intento.preguntas_correctas if intento else None,
             "total": intento.preguntas_total if intento else None,
             "fecha": _iso_peru(intento.fecha_fin) if intento else None,
+            # Inicio del último intento: permite mostrar "en curso desde hace X"
+            # en el reporte en vivo (el intento en progreso no tiene fecha_fin).
+            "fecha_inicio": _iso_peru(intento.fecha_inicio) if intento else None,
         })
     return resultado
 

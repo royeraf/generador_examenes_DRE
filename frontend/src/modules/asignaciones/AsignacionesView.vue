@@ -23,6 +23,8 @@ import {
 } from 'lucide-vue-next'
 import type { Grado } from '../../shared/types'
 import { useAuthStore } from '../../stores/auth'
+import { useRealtime } from '../../shared/composables/useRealtime'
+import type { EventoTiempoReal } from '../../shared/services/realtime'
 
 const router = useRouter()
 const auth = useAuthStore()
@@ -58,6 +60,8 @@ interface Asignacion {
 }
 
 interface Resultado {
+  /** Presente desde la API con tiempo real; fallback por si viene cacheado. */
+  estudiante_id?: number
   estudiante: string
   codigo: string | null
   grado: string | null
@@ -70,6 +74,26 @@ interface Resultado {
   correctas: number | null
   total: number | null
   fecha: string | null
+  /** Inicio del último intento (para "en curso desde hace X"). */
+  fecha_inicio?: string | null
+}
+
+/** Carga útil de los eventos `intento.*` del canal de la asignación. */
+interface EventoIntento {
+  intento_id?: number
+  estudiante_id?: number
+  codigo?: string | null
+  estudiante?: string
+  estado?: string
+  numero_intento?: number
+  puntaje?: number | null
+  correctas?: number | null
+  total?: number | null
+  nivel_logro?: string | null
+  nota_vigesimal?: number | null
+  nivel_cneb?: string | null
+  fecha?: string | null
+  fecha_inicio?: string | null
 }
 
 interface ExamenItem {
@@ -99,6 +123,15 @@ const resultadosAsig = ref<Asignacion | null>(null)
 const loadingResultados = shallowRef(false)
 const editingId = shallowRef<number | null>(null)
 const isEditing = computed(() => editingId.value !== null)
+
+// ── Reporte en vivo (WebSocket) ────────────────────────────────────────────
+const { conectado: liveConectado, suscribirAsignacion } = useRealtime()
+let cancelarLive: (() => void) | null = null
+let refrescoLive: number | null = null
+let relojLive: number | null = null
+/** Última actualización en vivo por estudiante: resalta la fila unos segundos. */
+const actualizadoEn = ref<Record<number, number>>({})
+const ahora = ref(Date.now())
 
 // Modal nueva asignación
 const showModal = ref(false)
@@ -310,18 +343,144 @@ async function guardar() {
 async function openResultados(asig: Asignacion) {
   resultadosAsig.value = asig
   showResultados.value = true
-  if (!resultados.value[asig.id]) {
-    loadingResultados.value = true
-    try {
-      const data = await asignacionesService.getResultados(asig.id)
-      resultados.value[asig.id] = data
-    } catch {
-      resultados.value[asig.id] = []
-    } finally {
-      loadingResultados.value = false
-    }
+  iniciarLive(asig.id)
+
+  // Siempre se refresca al abrir: el canal en vivo solo trae cambios desde que
+  // se conecta, así que la foto inicial tiene que venir por REST.
+  const yaCargado = !!resultados.value[asig.id]
+  loadingResultados.value = !yaCargado
+  try {
+    resultados.value[asig.id] = await asignacionesService.getResultados(asig.id)
+  } catch {
+    if (!yaCargado) resultados.value[asig.id] = []
+  } finally {
+    loadingResultados.value = false
   }
 }
+
+// ── Reporte en vivo ─────────────────────────────────────────────────────────
+function iniciarLive(asigId: number) {
+  detenerLive()
+  cancelarLive = suscribirAsignacion(asigId, (evento) => {
+    if (evento.t !== 'event') return
+    aplicarEventoLive(asigId, evento)
+    programarRefrescoLive(asigId)
+  })
+  if (relojLive === null) {
+    relojLive = window.setInterval(() => {
+      ahora.value = Date.now()
+    }, 15_000)
+  }
+}
+
+function detenerLive() {
+  cancelarLive?.()
+  cancelarLive = null
+  if (refrescoLive !== null) {
+    window.clearTimeout(refrescoLive)
+    refrescoLive = null
+  }
+  if (relojLive !== null) {
+    window.clearInterval(relojLive)
+    relojLive = null
+  }
+}
+
+/**
+ * Aplica el evento sobre la fila del estudiante para que el cambio se vea al
+ * instante; después se refresca la lista completa para que las cifras
+ * (puntaje, nivel CNEB, número de intento) vengan de la fuente de verdad.
+ */
+function aplicarEventoLive(asigId: number, evento: EventoTiempoReal) {
+  const lista = resultados.value[asigId]
+  const data = evento.data as EventoIntento | undefined
+  if (!lista || !data?.estudiante_id) return
+
+  const fila = lista.find((r) => r.estudiante_id === data.estudiante_id)
+  if (!fila) return
+
+  if (evento.tipo === 'intento.iniciado') {
+    fila.estado = 'en_progreso'
+    fila.fecha_inicio = data.fecha_inicio ?? new Date().toISOString()
+    fila.fecha = null
+    fila.puntaje = null
+    fila.nivel_logro = null
+    fila.nota_vigesimal = null
+    fila.nivel_cneb = null
+    fila.correctas = null
+    fila.total = null
+  } else if (evento.tipo === 'intento.finalizado') {
+    fila.estado = 'completado'
+    fila.puntaje = data.puntaje ?? null
+    fila.nivel_logro = data.nivel_logro ?? null
+    fila.nota_vigesimal = data.nota_vigesimal ?? null
+    fila.nivel_cneb = data.nivel_cneb ?? null
+    fila.correctas = data.correctas ?? null
+    fila.total = data.total ?? null
+    fila.fecha = data.fecha ?? new Date().toISOString()
+  } else {
+    return
+  }
+
+  actualizadoEn.value = { ...actualizadoEn.value, [data.estudiante_id]: Date.now() }
+}
+
+/** Refresco agrupado: una clase entera terminando a la vez = una sola petición. */
+function programarRefrescoLive(asigId: number) {
+  if (refrescoLive !== null) window.clearTimeout(refrescoLive)
+  refrescoLive = window.setTimeout(async () => {
+    refrescoLive = null
+    try {
+      resultados.value[asigId] = await asignacionesService.getResultados(asigId)
+    } catch {
+      // Se conserva lo que ya estaba en pantalla.
+    }
+  }, 1200)
+}
+
+const resumenLive = computed(() => {
+  const lista = resultados.value[resultadosAsig.value?.id ?? 0] ?? []
+  let enProgreso = 0
+  let completados = 0
+  for (const fila of lista) {
+    if (fila.estado === 'en_progreso') enProgreso += 1
+    else if (fila.estado === 'completado') completados += 1
+  }
+  return { enProgreso, completados, total: lista.length }
+})
+
+function recienActualizado(estudianteId: number | undefined): boolean {
+  if (!estudianteId) return false
+  const marca = actualizadoEn.value[estudianteId]
+  return !!marca && ahora.value - marca < 10_000
+}
+
+function tiempoEnCurso(iso: string | null | undefined): string {
+  if (!iso) return ''
+  const inicio = new Date(iso).getTime()
+  if (Number.isNaN(inicio)) return ''
+  const minutos = Math.max(0, Math.floor((ahora.value - inicio) / 60_000))
+  if (minutos < 1) return 'hace instantes'
+  if (minutos < 60) return `hace ${minutos} min`
+  const horas = Math.floor(minutos / 60)
+  return `hace ${horas} h ${minutos % 60} min`
+}
+
+watch(showResultados, (abierto) => {
+  if (!abierto) detenerLive()
+})
+
+// Tras una reconexión se pudo perder algún evento: refrescar la foto.
+let yaConectoLiviano = false
+watch(liveConectado, (conectado) => {
+  if (!conectado) return
+  if (yaConectoLiviano && showResultados.value && resultadosAsig.value) {
+    programarRefrescoLive(resultadosAsig.value.id)
+  }
+  yaConectoLiviano = true
+})
+
+onUnmounted(() => detenerLive())
 
 async function toggle(asig: Asignacion) {
   const accion = asig.is_active ? 'desactivar' : 'activar'
@@ -1822,6 +1981,25 @@ function onDocenteChange() {
                       class="inline-flex items-center rounded-full px-2.5 py-1 text-[10px] font-black uppercase tracking-wider leading-none">
                       {{ resultadosAsig.is_active ? 'Activa' : 'Inactiva' }}
                     </span>
+                    <span v-if="liveConectado"
+                      class="inline-flex items-center gap-1.5 rounded-full bg-teal-50 dark:bg-teal-500/10 px-2.5 py-1 text-[10px] font-black uppercase tracking-wider text-teal-700 dark:text-teal-400 leading-none"
+                      title="Reporte actualizándose en tiempo real">
+                      <span class="relative flex h-1.5 w-1.5">
+                        <span class="absolute inline-flex h-full w-full animate-ping rounded-full bg-teal-400 opacity-75"></span>
+                        <span class="relative inline-flex h-1.5 w-1.5 rounded-full bg-teal-500"></span>
+                      </span>
+                      En vivo
+                    </span>
+                    <span v-if="resumenLive.enProgreso > 0"
+                      class="inline-flex items-center gap-1.5 rounded-full bg-amber-50 dark:bg-amber-500/10 px-2.5 py-1 text-[10px] font-black uppercase tracking-wider text-amber-700 dark:text-amber-400 leading-none">
+                      <Timer class="w-3 h-3" />
+                      {{ resumenLive.enProgreso }} en curso
+                    </span>
+                    <span v-if="resumenLive.completados > 0"
+                      class="inline-flex items-center gap-1.5 rounded-full bg-emerald-50 dark:bg-emerald-500/10 px-2.5 py-1 text-[10px] font-black uppercase tracking-wider text-emerald-700 dark:text-emerald-400 leading-none">
+                      <CheckCircle2 class="w-3 h-3" />
+                      {{ resumenLive.completados }} completados
+                    </span>
                   </div>
                 </div>
               </div>
@@ -1863,8 +2041,9 @@ function onDocenteChange() {
               </div>
 
               <div v-else class="divide-y divide-slate-100 dark:divide-slate-800">
-                <div v-for="r in resultados[resultadosAsig?.id ?? 0]" :key="r.codigo ?? r.estudiante"
-                  class="flex flex-col gap-3 px-5 py-4 transition-colors hover:bg-slate-50 dark:hover:bg-slate-800/40 sm:flex-row sm:items-center sm:gap-4 sm:px-8">
+                <div v-for="r in resultados[resultadosAsig?.id ?? 0]" :key="r.estudiante_id ?? r.codigo ?? r.estudiante"
+                  class="flex flex-col gap-3 px-5 py-4 transition-colors hover:bg-slate-50 dark:hover:bg-slate-800/40 sm:flex-row sm:items-center sm:gap-4 sm:px-8"
+                  :class="recienActualizado(r.estudiante_id) ? 'bg-teal-50/60 dark:bg-teal-500/5' : ''">
 
                   <div class="flex items-center gap-3.5 min-w-0 flex-1">
                     <div class="w-11 h-11 rounded-full bg-gradient-to-br from-violet-100 to-indigo-100 dark:from-violet-900/30 dark:to-indigo-900/30 flex items-center justify-center flex-shrink-0">
@@ -1888,6 +2067,13 @@ function onDocenteChange() {
                           <span class="text-[10px] font-bold text-slate-400 flex items-center gap-1">
                             <Clock class="w-3 h-3" />
                             {{ formatFechaHora(r.fecha) }}
+                          </span>
+                        </template>
+                        <template v-else-if="r.estado === 'en_progreso' && r.fecha_inicio">
+                          <span class="w-1 h-1 rounded-full bg-slate-300 dark:bg-slate-700"></span>
+                          <span class="text-[10px] font-bold text-amber-600 dark:text-amber-400 flex items-center gap-1">
+                            <Timer class="w-3 h-3" />
+                            en curso {{ tiempoEnCurso(r.fecha_inicio) }}
                           </span>
                         </template>
                       </div>

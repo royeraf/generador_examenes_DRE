@@ -81,10 +81,16 @@ async def get_db():
 
 
 async def init_db():
-    """Aplica migraciones de Alembic al iniciar la aplicación."""
+    """Aplica migraciones de Alembic al iniciar la aplicación.
+
+    En producción hay varios workers arrancando a la vez y todos llamarían a
+    ``alembic upgrade`` en paralelo; con una migración que crea o altera tablas
+    eso es una carrera real. En MySQL/MariaDB se serializa con un ``GET_LOCK``
+    (el primero migra, los demás esperan y siguen). El despliegue ya aplica las
+    migraciones en ``deploy.sh``, así que normalmente esto es un no-op.
+    """
     import os
     from alembic.config import Config
-    from alembic import command
 
     alembic_cfg = Config(
         os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), "../alembic.ini")
@@ -92,4 +98,36 @@ async def init_db():
     # Ejecutar en un thread para no bloquear el event loop
     import asyncio
     loop = asyncio.get_event_loop()
-    await loop.run_in_executor(None, lambda: command.upgrade(alembic_cfg, "head"))
+    await loop.run_in_executor(None, lambda: _aplicar_migraciones(alembic_cfg))
+
+
+def _aplicar_migraciones(alembic_cfg) -> None:
+    """``alembic upgrade head`` con lock de servidor cuando el motor lo permite."""
+    from alembic import command
+    from sqlalchemy import create_engine, text
+
+    url = DATABASE_URL
+    if not (url.startswith("mysql") or url.startswith("mariadb")):
+        command.upgrade(alembic_cfg, "head")
+        return
+
+    sync_url = (
+        url.replace("+aiomysql", "+pymysql")
+        .replace("+asyncmy", "+pymysql")
+        .replace("+aiomariadb", "+pymysql")
+    )
+    engine = create_engine(sync_url, pool_pre_ping=True)
+    try:
+        with engine.connect() as conn:
+            obtenido = conn.execute(text("SELECT GET_LOCK('sieva_alembic', 120)")).scalar()
+            if not obtenido:
+                logger.warning(
+                    "Migraciones: otro worker tiene el lock, se omite el upgrade en este proceso"
+                )
+                return
+            try:
+                command.upgrade(alembic_cfg, "head")
+            finally:
+                conn.execute(text("SELECT RELEASE_LOCK('sieva_alembic')"))
+    finally:
+        engine.dispose()
