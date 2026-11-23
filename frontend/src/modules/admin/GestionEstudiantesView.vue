@@ -2,14 +2,14 @@
 import { ref, computed, onMounted, watch } from 'vue'
 import {
   UserCog, Search, ArrowRightLeft, Trash2, AlertTriangle,
-  Users, ChevronLeft, ChevronRight, ShieldAlert, X, Square, CheckSquare,
-  Download, FileText
+  Users, ChevronLeft, ChevronRight, ShieldAlert, X, Square, CheckSquare
 } from 'lucide-vue-next'
 import Header from '../../shared/components/Header.vue'
 import EduBackground from '../../shared/components/EduBackground.vue'
 import Footer from '../../shared/components/Footer.vue'
 import ComboBox from '../../shared/components/ComboBox.vue'
 import BaseButton from '../../shared/components/BaseButton.vue'
+import FileTypeIcon from '../../shared/components/FileTypeIcon.vue'
 import Swal from 'sweetalert2'
 import {
   gestionEstudiantesService,
@@ -357,11 +357,11 @@ async function exportarPdf() {
 
         <div class="flex items-center gap-2">
           <BaseButton variant="secondary" size="md" class="flex-1 sm:flex-none" @click="exportarExcel">
-            <template #icon><Download class="w-4 h-4 text-emerald-500" /></template>
+            <template #icon><FileTypeIcon extension="xlsx" size="xs" /></template>
             Excel
           </BaseButton>
           <BaseButton variant="secondary" size="md" class="flex-1 sm:flex-none" @click="exportarPdf">
-            <template #icon><FileText class="w-4 h-4 text-rose-500" /></template>
+            <template #icon><FileTypeIcon extension="pdf" size="xs" /></template>
             PDF
           </BaseButton>
         </div>

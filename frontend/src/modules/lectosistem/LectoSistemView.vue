@@ -12,12 +12,13 @@ import {
   Sparkles, LayoutGrid, History, Trash2,
   GraduationCap, FileText, Loader2, X,
   CloudUpload, Plus, Hash, Target,
-  Eye, FileDown, Send, PanelLeft, BookOpen, MoreVertical
+  Eye, Send, PanelLeft, BookOpen, MoreVertical
 } from 'lucide-vue-next';
 
 import Checkbox from '../../shared/components/Checkbox.vue';
 import ComboBox from '../../shared/components/ComboBox.vue';
 import BaseButton from '../../shared/components/BaseButton.vue';
+import FileTypeIcon from '../../shared/components/FileTypeIcon.vue';
 import UploadStatus from '../../shared/components/UploadStatus.vue';
 import FilePreviewModal from '../../shared/components/FilePreviewModal.vue';
 import { useFilePreview } from '../../shared/composables/useFilePreview';
@@ -687,7 +688,7 @@ onMounted(async () => {
                     <Eye class="w-3.5 h-3.5" />Ver
                   </button>
                   <button @click="descargarWordHistorial(index)" class="flex items-center gap-1 px-2 py-1.5 text-[10px] font-bold whitespace-nowrap text-slate-600 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-700 transition-colors cursor-pointer">
-                    <FileDown class="w-3.5 h-3.5" />Word
+                    <FileTypeIcon extension="docx" size="xs" />Word
                   </button>
                   <button @click="abrirAsignar(entry)" class="flex items-center gap-1 px-2 py-1.5 text-[10px] font-bold whitespace-nowrap text-slate-600 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-700 transition-colors cursor-pointer">
                     <Send class="w-3.5 h-3.5" />Asignar

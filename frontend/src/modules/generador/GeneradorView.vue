@@ -23,7 +23,6 @@ import {
   Check,
   AlertTriangle,
   HelpCircle,
-  Download,
   LayoutGrid,
   X,
   Sun,
@@ -850,7 +849,7 @@ const getNivelBadgeClass = (nivel: string): string => {
                   <BaseButton size="sm" variant="secondary" block class="sm:w-auto hover:-translate-y-0.5"
                     :loading="descargandoWord" :disabled="descargandoWord" @click="descargarExamenWord">
                     <template #icon>
-                      <Download class="w-3.5 h-3.5" />
+                      <FileTypeIcon extension="docx" size="xs" />
                     </template>
                     {{ descargandoWord ? 'Generando...' : 'Descargar Word' }}
                   </BaseButton>

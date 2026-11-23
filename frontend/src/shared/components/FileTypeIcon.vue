@@ -1,38 +1,56 @@
 <script setup lang="ts">
-import { computed } from 'vue';
-import { FileText, FileType2, File } from 'lucide-vue-next';
-import { getFileKind } from '../utils/uploadFeedback';
+import { computed } from 'vue'
+import { esImagenArchivo, iconoArchivo } from '../utils/fileIcons'
 
+/**
+ * Icono de un archivo según su extensión.
+ *
+ * Usa los logos reales (Word, Excel, PowerPoint, PDF, imagen y genérico) en
+ * lugar de íconos de línea: el formato del archivo se reconoce de inmediato,
+ * igual que en los exploradores de archivos del sistema.
+ *
+ * Si se pasa `url` y el archivo es una imagen, se muestra la miniatura real.
+ */
 const props = withDefaults(defineProps<{
-  filename?: string;
-  extension?: string;
-  size?: 'sm' | 'md';
+  /** Nombre o ruta del archivo; de ahí se deduce la extensión. */
+  filename?: string
+  /** Extensión explícita (con o sin punto); tiene prioridad sobre `filename`. */
+  extension?: string
+  /** URL de la miniatura. Solo se usa cuando el archivo es una imagen. */
+  url?: string
+  /** Texto alternativo. Vacío por defecto: en botones el ícono es decorativo. */
+  alt?: string
+  size?: 'xs' | 'sm' | 'md' | 'lg'
 }>(), {
   filename: '',
   extension: '',
+  url: '',
+  alt: '',
   size: 'sm',
-});
+})
 
-const kind = computed(() => getFileKind(props.extension || props.filename || ''));
+const nombre = computed(() =>
+  props.extension ? `archivo.${props.extension.replace(/^\./, '')}` : props.filename,
+)
 
-const icon = computed(() => {
-  if (kind.value === 'pdf') return FileText;
-  if (kind.value === 'word') return FileType2;
-  return File;
-});
+const esMiniatura = computed(() => !!props.url && esImagenArchivo(nombre.value))
+const src = computed(() => (esMiniatura.value ? props.url : iconoArchivo(nombre.value)))
 
-const colorClasses = computed(() => {
-  if (kind.value === 'pdf') return 'bg-red-500/10 text-red-500 dark:text-red-400';
-  if (kind.value === 'word') return 'bg-blue-500/10 text-blue-500 dark:text-blue-400';
-  return 'bg-slate-500/10 text-slate-400';
-});
-
-const boxClasses = computed(() => props.size === 'md' ? 'w-9 h-9 rounded-lg' : 'w-6 h-6 rounded-md');
-const iconClasses = computed(() => props.size === 'md' ? 'w-4 h-4' : 'w-3.5 h-3.5');
+const SIZE_CLASSES: Record<NonNullable<typeof props.size>, string> = {
+  xs: 'w-4 h-4',
+  sm: 'w-5 h-5',
+  md: 'w-7 h-7',
+  lg: 'w-9 h-9',
+}
 </script>
 
 <template>
-  <span class="inline-flex items-center justify-center shrink-0" :class="[boxClasses, colorClasses]">
-    <component :is="icon" :class="iconClasses" />
-  </span>
+  <img
+    :src="src"
+    :alt="alt"
+    loading="lazy"
+    draggable="false"
+    class="shrink-0 select-none"
+    :class="[SIZE_CLASSES[size], esMiniatura ? 'rounded-md object-cover' : 'object-contain']"
+  />
 </template>

@@ -38,6 +38,10 @@ function readableText(fill: string): string {
   return luminance > 0.62 ? '#0f172a' : '#ffffff'
 }
 
+function estudiantesTexto(cantidad: number): string {
+  return `${cantidad} ${cantidad === 1 ? 'estudiante' : 'estudiantes'}`
+}
+
 function render(animate = true) {
   const el = host.value
   if (!el) return
@@ -128,7 +132,7 @@ function render(animate = true) {
     .text((leaf) => {
       const ugel = leaf.data.ugel ? `${leaf.data.ugel} · ` : ''
       const pct = total > 0 ? Math.round(((leaf.value ?? 0) / total) * 100) : 0
-      return `${leaf.data.nombre}\n${ugel}${leaf.value ?? 0} estudiantes (${pct}%)`
+      return `${leaf.data.nombre}\n${ugel}${estudiantesTexto(leaf.value ?? 0)} (${pct}%)`
     })
 
   tiles
@@ -168,7 +172,7 @@ function render(animate = true) {
         .attr('font-size', 10)
         .attr('font-weight', 600)
         .attr('fill-opacity', 0.85)
-        .text(`${leaf.value ?? 0} estudiantes`)
+        .text(estudiantesTexto(leaf.value ?? 0))
     } else if (tileHeight >= 30 && tileWidth >= 58) {
       group.append('text')
         .attr('x', 8)

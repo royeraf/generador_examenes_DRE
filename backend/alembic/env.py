@@ -31,6 +31,7 @@ from app.models.ubigeo import Provincia, Distrito  # noqa: E402, F401
 from app.models.estudiante import Estudiante  # noqa: E402, F401
 from app.models.sesion import SesionAcceso  # noqa: E402, F401
 from app.models.evento_realtime import EventoRealtime  # noqa: E402, F401
+from app.models.reporte import Reporte  # noqa: E402, F401
 
 config = context.config
 

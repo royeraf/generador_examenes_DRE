@@ -14,9 +14,18 @@ import type {
 import type {
   SesionAcceso,
   SesionesFiltros,
+  ReporteSesiones,
   ResumenMonitoreo,
   EstadisticasMonitoreo,
 } from '../types/monitoreo';
+import type {
+  Reporte,
+  ReporteAdjunto,
+  ReporteCreatePayload,
+  ReporteFiltros,
+  ReporteResumen,
+  ReporteUpdatePayload,
+} from '../types/reporte';
 
 export const API_BASE_URL = import.meta.env.VITE_API_URL || (import.meta.env.PROD ? '/api' : 'http://localhost:8000/api');
 
@@ -1113,8 +1122,8 @@ export const monitoreoService = {
     return response.data
   },
 
-  async getReporte(filtros: SesionesFiltros = {}): Promise<SesionAcceso[]> {
-    const response = await apiClient.get<SesionAcceso[]>('/monitoreo/reporte', {
+  async getReporte(filtros: SesionesFiltros = {}): Promise<ReporteSesiones> {
+    const response = await apiClient.get<ReporteSesiones>('/monitoreo/reporte', {
       params: filtros,
     })
     return response.data
@@ -1127,6 +1136,49 @@ export const monitoreoService = {
 
   async cerrarSesion(id: number): Promise<void> {
     await apiClient.post(`/monitoreo/sesiones/${id}/cerrar`)
+  },
+}
+
+// ─── Reportes e incidentes ──────────────────────────────────────────────────
+export const reportesService = {
+  async crear(payload: ReporteCreatePayload): Promise<Reporte> {
+    const response = await apiClient.post<Reporte>('/reportes', payload)
+    return response.data
+  },
+
+  async misReportes(params: { page?: number; size?: number } = {}): Promise<PaginatedResponse<Reporte>> {
+    const response = await apiClient.get<PaginatedResponse<Reporte>>('/reportes/mios', { params })
+    return response.data
+  },
+
+  async resumen(): Promise<ReporteResumen> {
+    const response = await apiClient.get<ReporteResumen>('/reportes/resumen')
+    return response.data
+  },
+
+  async listar(filtros: ReporteFiltros = {}): Promise<PaginatedResponse<Reporte>> {
+    const response = await apiClient.get<PaginatedResponse<Reporte>>('/reportes', { params: filtros })
+    return response.data
+  },
+
+  async atender(id: number, payload: ReporteUpdatePayload): Promise<Reporte> {
+    const response = await apiClient.patch<Reporte>(`/reportes/${id}`, payload)
+    return response.data
+  },
+
+  async subirAdjuntos(id: number, files: File[]): Promise<ReporteAdjunto[]> {
+    const formData = new FormData()
+    files.forEach((file) => formData.append('files', file))
+    const response = await apiClient.post<ReporteAdjunto[]>(`/reportes/${id}/adjuntos`, formData, {
+      headers: { 'Content-Type': 'multipart/form-data' },
+      timeout: 120000,
+    })
+    return response.data
+  },
+
+  async descargarAdjunto(id: number): Promise<Blob> {
+    const response = await apiClient.get(`/reportes/adjuntos/${id}`, { responseType: 'blob' })
+    return response.data as Blob
   },
 }
 

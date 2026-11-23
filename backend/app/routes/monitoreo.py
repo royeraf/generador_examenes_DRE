@@ -20,6 +20,7 @@ from app.schemas.monitoreo import (
     EstadisticasMonitoreo,
     ConteoItem,
     PuntoSerie,
+    ReporteSesiones,
     ResumenMonitoreo,
     SesionAccesoOut,
 )
@@ -353,7 +354,7 @@ async def listar_sesiones(
     )
 
 
-@router.get("/reporte", response_model=List[SesionAccesoOut])
+@router.get("/reporte", response_model=ReporteSesiones)
 async def reporte_sesiones(
     q: Optional[str] = Query(None, description="Buscar por nombre, DNI o código"),
     rol: Optional[str] = Query(None),
@@ -368,15 +369,28 @@ async def reporte_sesiones(
     """Todos los accesos (correctos y fallidos) que coinciden con los filtros.
 
     Pensado para exportar a PDF/Excel: no pagina, pero limita a `MAX_REPORTE`
-    filas para no comprometer la memoria del servidor.
+    filas para no comprometer la memoria del servidor. Devuelve también el
+    total real y si hubo truncado, para que la exportación lo advierta.
     """
     filtros = _filtros_sesiones(q, rol, ie_id, ugel_id, fecha_desde, fecha_hasta, solo_fallidos)
+    where = and_(*filtros) if filtros else None
+
+    count_stmt = select(func.count(SesionAcceso.id))
+    if where is not None:
+        count_stmt = count_stmt.where(where)
+    total = (await db.execute(count_stmt)).scalar() or 0
+
     stmt = select(SesionAcceso)
-    if filtros:
-        stmt = stmt.where(and_(*filtros))
+    if where is not None:
+        stmt = stmt.where(where)
     stmt = stmt.order_by(SesionAcceso.login_at.desc()).limit(MAX_REPORTE)
     sesiones = (await db.execute(stmt)).scalars().all()
-    return await _serializar(db, list(sesiones))
+
+    return ReporteSesiones(
+        items=await _serializar(db, list(sesiones)),
+        total=total,
+        truncado=total > MAX_REPORTE,
+    )
 
 
 @router.get("/estadisticas", response_model=EstadisticasMonitoreo)
@@ -387,39 +401,45 @@ async def estadisticas_monitoreo(
     """Series temporales y distribuciones de dispositivos/SO/navegadores/IE."""
     ahora = _utcnow()
 
-    # ── Accesos por hora (últimas 24h) ───────────────────────────────────────
-    desde_24h = ahora - timedelta(hours=24)
+    # ── Accesos por hora (últimas 24 h, en hora Perú) ─────────────────────────
+    # Se generan las 24 horas aunque no tengan accesos: si solo se devolvieran
+    # las que tienen datos, el eje temporal quedaría comprimido y las etiquetas
+    # de hora podrían repetirse al cruzar la medianoche.
+    hora_actual = ahora.astimezone(TZ_PERU).replace(minute=0, second=0, microsecond=0)
+    inicio_horas = hora_actual - timedelta(hours=23)
+    horas: dict = {
+        (inicio_horas + timedelta(hours=i)).strftime("%Y-%m-%d %H:00"): [0, 0, 0]
+        for i in range(24)
+    }
     rows = (
         await db.execute(
             select(SesionAcceso.login_at, SesionAcceso.exito).where(
-                SesionAcceso.login_at >= desde_24h
+                SesionAcceso.login_at >= inicio_horas.astimezone(timezone.utc)
             )
         )
     ).all()
-    horas: dict = {}
     for login_at, exito in rows:
         dt = _aware(login_at)
         if not dt:
             continue
-        dt = dt.astimezone(TZ_PERU)
-        key = dt.strftime("%Y-%m-%d %H:00")
-        bucket = horas.setdefault(key, {"total": 0, "exitos": 0, "fallidos": 0})
-        bucket["total"] += 1
-        if exito:
-            bucket["exitos"] += 1
-        else:
-            bucket["fallidos"] += 1
+        bucket = horas.get(dt.astimezone(TZ_PERU).strftime("%Y-%m-%d %H:00"))
+        if bucket is None:
+            continue
+        bucket[0] += 1
+        bucket[1 if exito else 2] += 1
     accesos_por_hora = [
-        PuntoSerie(periodo=k[-5:], total=v["total"], exitos=v["exitos"], fallidos=v["fallidos"])
-        for k, v in sorted(horas.items())
+        PuntoSerie(periodo=k[-5:], total=v[0], exitos=v[1], fallidos=v[2])
+        for k, v in horas.items()
     ]
 
     # ── Accesos por día (últimos 14 días, en hora Perú) ──────────────────────
-    desde_14d = (
-        (ahora.astimezone(TZ_PERU) - timedelta(days=14))
-        .replace(hour=0, minute=0, second=0, microsecond=0)
-        .astimezone(timezone.utc)
-    )
+    hoy_peru = ahora.astimezone(TZ_PERU).date()
+    primer_dia = hoy_peru - timedelta(days=13)
+    dias: dict = {
+        (primer_dia + timedelta(days=i)).isoformat(): [0, 0, 0]
+        for i in range(14)
+    }
+    desde_14d = datetime.combine(primer_dia, time.min, tzinfo=TZ_PERU).astimezone(timezone.utc)
     rows = (
         await db.execute(
             select(SesionAcceso.login_at, SesionAcceso.exito).where(
@@ -427,22 +447,18 @@ async def estadisticas_monitoreo(
             )
         )
     ).all()
-    dias: dict = {}
     for login_at, exito in rows:
         dt = _aware(login_at)
         if not dt:
             continue
-        dt = dt.astimezone(TZ_PERU)
-        key = dt.strftime("%Y-%m-%d")
-        bucket = dias.setdefault(key, {"total": 0, "exitos": 0, "fallidos": 0})
-        bucket["total"] += 1
-        if exito:
-            bucket["exitos"] += 1
-        else:
-            bucket["fallidos"] += 1
+        bucket = dias.get(dt.astimezone(TZ_PERU).date().isoformat())
+        if bucket is None:
+            continue
+        bucket[0] += 1
+        bucket[1 if exito else 2] += 1
     accesos_por_dia = [
-        PuntoSerie(periodo=k, total=v["total"], exitos=v["exitos"], fallidos=v["fallidos"])
-        for k, v in sorted(dias.items())
+        PuntoSerie(periodo=k, total=v[0], exitos=v[1], fallidos=v[2])
+        for k, v in dias.items()
     ]
 
     # ── Distribuciones (sesiones exitosas de los últimos 30 días) ────────────

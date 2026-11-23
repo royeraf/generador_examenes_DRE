@@ -66,6 +66,89 @@ export interface AcademicoData {
   }
 }
 
+export type PanelAlcanceTipo = 'dre' | 'ugel' | 'ie' | 'docente'
+
+export interface PanelAlcance {
+  tipo: PanelAlcanceTipo
+  etiqueta: string
+  nombre: string
+  contexto: string
+}
+
+export interface PanelResumen {
+  examenes: number
+  examenes_lectura: number
+  examenes_matematica: number
+  asignaciones: number
+  asignaciones_lectura: number
+  asignaciones_matematica: number
+  completados: number
+  en_progreso: number
+  sin_iniciar: number
+  avance_pct: number
+  estudiantes: number
+  docentes: number
+  instituciones: number
+  ugeles: number
+}
+
+export interface PanelEstados {
+  completadas: number
+  en_progreso: number
+  sin_iniciar: number
+  total: number
+}
+
+export interface TendenciaPunto {
+  periodo: string
+  etiqueta: string
+  lectura: number
+  matematica: number
+  total: number
+}
+
+export interface CoberturaItem {
+  id: number
+  nombre: string
+  detalle: string | null
+  instituciones: number
+  docentes: number
+  estudiantes: number
+  examenes: number | null
+  asignaciones: number
+  completados: number
+  participantes: number | null
+  nota_promedio: number | null
+  area: string | null
+  avance_pct: number
+  estado: 'avanzado' | 'en_proceso' | 'inicial' | 'sin_actividad'
+}
+
+export interface PanelData {
+  rol: string
+  alcance: PanelAlcance
+  generado_en: string
+  resumen: PanelResumen
+  estados: PanelEstados
+  tendencia: TendenciaPunto[]
+  cobertura: {
+    titulo: string
+    subtitulo: string
+    items: CoberturaItem[]
+  }
+  areas: {
+    lectura: { examenes: number; asignaciones: number }
+    matematica: { examenes: number; asignaciones: number }
+  }
+  recientes: Array<{
+    id: number
+    titulo: string
+    grado: string
+    area: 'lectura' | 'matematica'
+    fecha: string | null
+  }>
+}
+
 export type MetricaMapa = 'avance' | 'estudiantes'
 
 export interface ProvinciaStats {

@@ -1,16 +1,17 @@
 <script setup lang="ts">
-import { computed, onMounted, ref, watch } from 'vue'
+import { computed, onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import {
   Activity, RefreshCw, Users, GraduationCap, ShieldCheck, AlertTriangle,
   Monitor, Smartphone, Tablet, Loader2, Search, ChevronLeft, ChevronRight,
   Wifi, Building2, Clock, LogOut, BarChart3, Globe, CheckCircle2, XCircle,
-  FileSpreadsheet, FileText,
+  FileText,
 } from 'lucide-vue-next'
 import Swal from 'sweetalert2'
 import Header from '../../shared/components/Header.vue'
 import EduBackground from '../../shared/components/EduBackground.vue'
 import Footer from '../../shared/components/Footer.vue'
 import BaseButton from '../../shared/components/BaseButton.vue'
+import FileTypeIcon from '../../shared/components/FileTypeIcon.vue'
 import { exportToExcel, exportToPdf, type ExportColumn } from '../../shared/utils/exportUtils'
 import { monitoreoService, type PaginatedResponse } from '../../shared/services/api'
 import type {
@@ -62,6 +63,13 @@ const exportando = ref<'pdf' | 'xlsx' | ''>('')
 // Filtros de sesiones activas
 const buscarActiva = ref('')
 const filtroRol = ref('')
+// Filtros realmente aplicados: el auto-refresco no debe usar texto a medio escribir.
+const aplicadoActivas = ref({ q: '', rol: '' })
+
+// Auto-refresco de la pestaña "En vivo".
+const REFRESCO_VIVO_MS = 30_000
+let temporizadorVivo: number | null = null
+let refrescoEnCurso = false
 
 // Filtros de histórico
 const filtros = ref({
@@ -139,11 +147,16 @@ async function cargarResumen() {
   resumen.value = await monitoreoService.getResumen()
 }
 
-async function cargarActivas() {
+async function consultarActivas() {
   sesionesActivas.value = await monitoreoService.getSesionesActivas({
-    q: buscarActiva.value || undefined,
-    rol: filtroRol.value || undefined,
+    q: aplicadoActivas.value.q || undefined,
+    rol: aplicadoActivas.value.rol || undefined,
   })
+}
+
+async function cargarActivas() {
+  aplicadoActivas.value = { q: buscarActiva.value.trim(), rol: filtroRol.value }
+  await consultarActivas()
 }
 
 async function cargarEstadisticas() {
@@ -254,7 +267,7 @@ function filaReporte(s: SesionAcceso) {
 async function exportarReporte(formato: 'pdf' | 'xlsx') {
   exportando.value = formato
   try {
-    const sesiones = await monitoreoService.getReporte({
+    const reporte = await monitoreoService.getReporte({
       q: filtros.value.q || undefined,
       rol: filtros.value.rol || undefined,
       solo_fallidos: filtros.value.solo_fallidos || undefined,
@@ -262,7 +275,7 @@ async function exportarReporte(formato: 'pdf' | 'xlsx') {
       fecha_hasta: filtros.value.fecha_hasta || undefined,
     })
 
-    if (sesiones.length === 0) {
+    if (reporte.items.length === 0) {
       await Swal.fire({
         icon: 'info',
         title: 'Sin registros',
@@ -272,9 +285,12 @@ async function exportarReporte(formato: 'pdf' | 'xlsx') {
       return
     }
 
-    const rows = sesiones.map(filaReporte)
+    const rows = reporte.items.map(filaReporte)
     const stamp = new Date().toISOString().split('T')[0]
-    const subtitulo = `${descripcionFiltros.value}  ·  Total: ${rows.length} registros`
+    const totalTexto = reporte.truncado
+      ? `Total: ${reporte.total} registros · exportando los ${rows.length} más recientes`
+      : `Total: ${reporte.total} registros`
+    const subtitulo = `${descripcionFiltros.value}  ·  ${totalTexto}`
 
     if (formato === 'pdf') {
       exportToPdf({
@@ -313,11 +329,56 @@ function cambiarPagina(delta: number) {
   void cargarHistorico()
 }
 
+async function refrescarEnVivo() {
+  if (refrescoEnCurso || document.visibilityState !== 'visible') return
+  refrescoEnCurso = true
+  try {
+    await Promise.all([cargarResumen(), consultarActivas()])
+  } catch {
+    // Silencioso: un fallo del auto-refresco no debe interrumpir la vista.
+  } finally {
+    refrescoEnCurso = false
+  }
+}
+
+function detenerRefrescoVivo() {
+  if (temporizadorVivo !== null) {
+    window.clearInterval(temporizadorVivo)
+    temporizadorVivo = null
+  }
+}
+
+function iniciarRefrescoVivo() {
+  detenerRefrescoVivo()
+  if (tab.value !== 'vivo') return
+  temporizadorVivo = window.setInterval(() => { void refrescarEnVivo() }, REFRESCO_VIVO_MS)
+}
+
+function alCambiarVisibilidad() {
+  if (document.visibilityState === 'visible') {
+    void refrescarEnVivo()
+    iniciarRefrescoVivo()
+  } else {
+    detenerRefrescoVivo()
+  }
+}
+
 watch(tab, (nuevo) => {
   if (nuevo === 'historico' && !historico.value) void cargarHistorico()
+  if (nuevo === 'vivo') void refrescarEnVivo()
+  iniciarRefrescoVivo()
 })
 
-onMounted(cargarTodo)
+onMounted(() => {
+  document.addEventListener('visibilitychange', alCambiarVisibilidad)
+  iniciarRefrescoVivo()
+  void cargarTodo()
+})
+
+onBeforeUnmount(() => {
+  detenerRefrescoVivo()
+  document.removeEventListener('visibilitychange', alCambiarVisibilidad)
+})
 </script>
 
 <template>
@@ -338,6 +399,10 @@ onMounted(cargarTodo)
             <p class="text-[11px] text-slate-400 dark:text-slate-500 font-semibold mt-1 flex items-center gap-1.5">
               <Clock class="w-3 h-3" />
               Actualizado: {{ formatFecha(ultimaActualizacion) }}
+              <template v-if="tab === 'vivo'">
+                <span class="w-1.5 h-1.5 rounded-full bg-emerald-500 animate-pulse" title="Se actualiza automáticamente" />
+                cada 30 s
+              </template>
             </p>
           </div>
         </div>
@@ -564,9 +629,15 @@ onMounted(cargarTodo)
             <div v-else class="flex items-end gap-1 h-40 overflow-x-auto pb-1">
               <div v-for="p in estadisticas.accesos_por_hora" :key="p.periodo" class="flex flex-col items-center gap-1 flex-1 min-w-[26px]">
                 <span class="text-[9px] font-bold text-slate-400">{{ p.total }}</span>
-                <div class="w-full flex flex-col justify-end rounded-t-md overflow-hidden" :style="{ height: `${(p.total / maxHora) * 100}%`, minHeight: '4px' }">
-                  <div class="w-full bg-gradient-to-t from-rose-500 to-red-400" :style="{ flex: p.exitos }"></div>
-                  <div v-if="p.fallidos" class="w-full bg-amber-400" :style="{ flex: p.fallidos }"></div>
+                <div class="w-full h-24 flex flex-col justify-end">
+                  <div
+                    class="w-full flex flex-col justify-end rounded-t-md overflow-hidden"
+                    :class="p.total ? 'min-h-[4px]' : ''"
+                    :style="{ height: `${(p.total / maxHora) * 100}%` }"
+                  >
+                    <div class="w-full bg-gradient-to-t from-rose-500 to-red-400" :style="{ flex: p.exitos }"></div>
+                    <div v-if="p.fallidos" class="w-full bg-amber-400" :style="{ flex: p.fallidos }"></div>
+                  </div>
                 </div>
                 <span class="text-[9px] font-semibold text-slate-400 whitespace-nowrap">{{ p.periodo }}</span>
               </div>
@@ -588,7 +659,13 @@ onMounted(cargarTodo)
               <div v-else class="flex items-end gap-2 h-32">
                 <div v-for="p in estadisticas.accesos_por_dia" :key="p.periodo" class="flex flex-col items-center gap-1 flex-1" :title="`${p.periodo}: ${p.total}`">
                   <span class="text-[9px] font-bold text-slate-400">{{ p.total }}</span>
-                  <div class="w-full rounded-t-md bg-gradient-to-t from-indigo-500 to-violet-400" :style="{ height: `${(p.total / maxDia) * 100}%`, minHeight: '4px' }"></div>
+                  <div class="w-full h-20 flex flex-col justify-end">
+                    <div
+                      class="w-full rounded-t-md bg-gradient-to-t from-indigo-500 to-violet-400"
+                      :class="p.total ? 'min-h-[4px]' : ''"
+                      :style="{ height: `${(p.total / maxDia) * 100}%` }"
+                    ></div>
+                  </div>
                   <span class="text-[9px] font-semibold text-slate-400">{{ p.periodo.slice(8) }}</span>
                 </div>
               </div>
@@ -715,7 +792,7 @@ onMounted(cargarTodo)
             <div class="flex flex-col sm:flex-row items-start sm:items-center justify-between gap-3 mt-4 pt-4 border-t border-slate-100 dark:border-slate-700">
               <p class="text-[11px] font-semibold text-slate-400 dark:text-slate-500 flex items-center gap-1.5">
                 <FileText class="w-3.5 h-3.5" />
-                El reporte incluye todos los intentos (correctos y fallidos) que coincidan con los filtros, no solo esta página.
+                El reporte incluye todos los intentos (correctos y fallidos) que coincidan con los filtros, no solo esta página. Si hay más de 5 000, se exportan los más recientes.
               </p>
               <div class="flex items-center gap-2 shrink-0">
                 <BaseButton
@@ -725,7 +802,7 @@ onMounted(cargarTodo)
                   :loading="exportando === 'xlsx'"
                   @click="exportarReporte('xlsx')"
                 >
-                  <template #icon><FileSpreadsheet class="w-3.5 h-3.5 text-emerald-500" /></template>
+                  <template #icon><FileTypeIcon extension="xlsx" size="xs" /></template>
                   Excel
                 </BaseButton>
                 <BaseButton
@@ -735,7 +812,7 @@ onMounted(cargarTodo)
                   :loading="exportando === 'pdf'"
                   @click="exportarReporte('pdf')"
                 >
-                  <template #icon><FileText class="w-3.5 h-3.5 text-rose-500" /></template>
+                  <template #icon><FileTypeIcon extension="pdf" size="xs" /></template>
                   PDF
                 </BaseButton>
               </div>

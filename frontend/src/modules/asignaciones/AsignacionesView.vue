@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { construirFechaISO, extraerFechaHora, formatFechaHora } from '../../shared/utils/dateUtils'
+import { construirFechaISO, extraerFechaHora, formatFecha, formatFechaCorta, formatFechaHora, formatFechaHoraCorta } from '../../shared/utils/dateUtils'
 import { ref, shallowRef, computed, onMounted, onUnmounted, watch } from 'vue'
 import type { Component } from 'vue'
 import * as d3 from 'd3'
@@ -12,14 +12,15 @@ import EduBackground from '../../shared/components/EduBackground.vue'
 import BaseButton from '../../shared/components/BaseButton.vue'
 import EscalaCnebBadge from '../../shared/components/EscalaCnebBadge.vue'
 import EscalaCnebModal from '../../shared/components/EscalaCnebModal.vue'
+import FileTypeIcon from '../../shared/components/FileTypeIcon.vue'
 import Swal from 'sweetalert2'
 import { Toast } from '../../shared/utils/swal'
 import {
   ClipboardList, BookOpen, Calculator,
-  Loader2, Users, ChevronDown, ChevronRight, Award,
+  Loader2, Users, ChevronDown, Award,
   Clock, AlertCircle, Plus, X, BookMarked, Save, User, Pencil,
   RefreshCw, TrendingUp, GraduationCap, Calendar, ShieldCheck, Hash, Check,
-  LayoutGrid, LayoutList, BarChart3, CheckCircle2, Timer, CircleDashed, Download, FileSpreadsheet
+  LayoutGrid, LayoutList, BarChart3, CheckCircle2, Timer, CircleDashed, Download
 } from 'lucide-vue-next'
 import type { Grado } from '../../shared/types'
 import { useAuthStore } from '../../stores/auth'
@@ -343,6 +344,7 @@ async function guardar() {
 async function openResultados(asig: Asignacion) {
   resultadosAsig.value = asig
   showResultados.value = true
+  filtroResultado.value = 'todos'
   iniciarLive(asig.id)
 
   // Siempre se refresca al abrir: el canal en vivo solo trae cambios desde que
@@ -438,15 +440,45 @@ function programarRefrescoLive(asigId: number) {
   }, 1200)
 }
 
-const resumenLive = computed(() => {
-  const lista = resultados.value[resultadosAsig.value?.id ?? 0] ?? []
-  let enProgreso = 0
+// ── Organización del listado de avance ──────────────────────────────────────
+type FiltroResultado = 'todos' | 'completado' | 'en_progreso' | 'sin_intento'
+
+/** Filas del reporte de la asignación abierta (evita repetir el indexado). */
+const resultadosAsignacionActual = computed<Resultado[]>(
+  () => resultados.value[resultadosAsig.value?.id ?? 0] ?? [],
+)
+
+/** Conteos del aula: base del resumen de avance y de los filtros. */
+const resumenProgreso = computed(() => {
+  const lista = resultadosAsignacionActual.value
   let completados = 0
+  let enProgreso = 0
   for (const fila of lista) {
-    if (fila.estado === 'en_progreso') enProgreso += 1
-    else if (fila.estado === 'completado') completados += 1
+    if (fila.estado === 'completado') completados += 1
+    else if (fila.estado === 'en_progreso') enProgreso += 1
   }
-  return { enProgreso, completados, total: lista.length }
+  const total = lista.length
+  return {
+    total,
+    completados,
+    enProgreso,
+    sinIntento: Math.max(0, total - completados - enProgreso),
+    pct: total ? Math.round((completados / total) * 100) : 0,
+  }
+})
+
+const filtroResultado = ref<FiltroResultado>('todos')
+
+const filtrosResultado = computed<{ key: FiltroResultado; label: string; count: number }[]>(() => [
+  { key: 'todos', label: 'Todos', count: resumenProgreso.value.total },
+  { key: 'completado', label: 'Completados', count: resumenProgreso.value.completados },
+  { key: 'en_progreso', label: 'En curso', count: resumenProgreso.value.enProgreso },
+  { key: 'sin_intento', label: 'Sin intento', count: resumenProgreso.value.sinIntento },
+])
+
+const resultadosFiltrados = computed<Resultado[]>(() => {
+  if (filtroResultado.value === 'todos') return resultadosAsignacionActual.value
+  return resultadosAsignacionActual.value.filter((fila) => fila.estado === filtroResultado.value)
 })
 
 function recienActualizado(estudianteId: number | undefined): boolean {
@@ -516,6 +548,41 @@ onMounted(() => {
 })
 
 // formatFechaHora importado de shared/utils/dateUtils
+
+/**
+ * Ventana de aplicación lista para mostrar en la tarjeta.
+ *
+ * `formatFechaHora` devuelve fecha y hora en una sola línea demasiado larga
+ * ("05 may. 2026, 08:00 a. m. – 05 may. 2026, 10:00 a. m."), que en la tarjeta
+ * se recortaba y dejaba el horario ilegible. Aquí se separa en dos datos:
+ * la fecha (o el rango de días) y el bloque horario de apertura/cierre.
+ */
+const ventanasAsignacion = computed(() => {
+  const fechas: Record<number, string> = {}
+  const horas: Record<number, string> = {}
+
+  for (const a of asignaciones.value) {
+    if (!a.fecha_inicio && !a.fecha_fin) {
+      fechas[a.id] = 'Sin programar'
+      continue
+    }
+
+    const inicio = extraerFechaHora(a.fecha_inicio)
+    const fin = extraerFechaHora(a.fecha_fin)
+
+    if (inicio.date && fin.date && inicio.date !== fin.date) {
+      fechas[a.id] = `Del ${formatFechaCorta(a.fecha_inicio)} al ${formatFecha(a.fecha_fin)}`
+    } else {
+      fechas[a.id] = formatFecha(a.fecha_inicio ?? a.fecha_fin)
+    }
+
+    horas[a.id] = inicio.time && fin.time
+      ? `${inicio.time} – ${fin.time}`
+      : (inicio.time || fin.time || '')
+  }
+
+  return { fechas, horas }
+})
 
 const nivelColors: Record<string, string> = {
   pre_inicio: 'text-slate-600 bg-slate-100 dark:bg-slate-700 dark:text-slate-300',
@@ -1095,13 +1162,13 @@ function onDocenteChange() {
 
 <template>
   <div class="min-h-screen flex flex-col bg-gradient-to-br from-slate-50 via-violet-50/20 to-indigo-50/30 dark:from-slate-950 dark:via-slate-900 dark:to-slate-950 transition-colors">
-    <EduBackground />
+    <EduBackground variant="violet" />
     <Header :title="headerTitle" subtitle="Exámenes asignados a estudiantes" :show-home="true" />
 
     <main class="flex-1 w-full max-w-6xl mx-auto px-4 sm:px-6 py-6 md:py-10 space-y-6 md:space-y-10 relative z-10">
 
       <!-- Tabs -->
-      <div class="flex flex-wrap items-center justify-center sm:justify-start gap-2">
+      <div class="flex flex-wrap items-center justify-center sm:justify-between gap-2">
         <div class="flex items-center bg-white dark:bg-slate-800 border border-slate-200 dark:border-slate-700 rounded-2xl p-1 shadow-sm">
           <button @click="setTab('asignaciones')" title="Ver asignaciones"
             class="flex items-center gap-2 px-4 py-2.5 rounded-xl transition-all text-sm font-bold"
@@ -1116,6 +1183,14 @@ function onDocenteChange() {
             Niveles de Logro
           </button>
         </div>
+        <BaseButton variant="secondary" size="sm" class="shrink-0"
+          title="Ver la escala de calificación por niveles CNEB"
+          @click="showEscalaCneb = true">
+          <template #icon>
+            <Award class="w-3.5 h-3.5 text-teal-500" />
+          </template>
+          <span>Escala CNEB</span>
+        </BaseButton>
       </div>
 
       <!-- ===================== PESTAÑA: ASIGNACIONES ===================== -->
@@ -1132,7 +1207,7 @@ function onDocenteChange() {
             {{ headerTitle }}
           </h2>
           <p class="text-slate-500 dark:text-slate-400 text-sm md:text-base max-w-2xl">
-            {{ asignaciones.length }} asignación(es) activas en el sistema.
+            {{ asignaciones.length }} asignación(es) registradas en el sistema.
           </p>
         </div>
         <div class="flex flex-wrap items-center gap-3">
@@ -1152,7 +1227,7 @@ function onDocenteChange() {
             title="Descargar reporte de estudiantes evaluados en Excel"
             @click="exportarReporteExcel">
             <template #icon>
-              <FileSpreadsheet class="w-4 h-4" />
+              <FileTypeIcon extension="xlsx" size="xs" />
             </template>
             <span>{{ exportandoReporte ? 'Generando…' : 'Reporte Excel' }}</span>
           </BaseButton>
@@ -1209,7 +1284,7 @@ function onDocenteChange() {
       <div v-else-if="viewMode === 'cards'" class="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-3 gap-4">
         <div v-for="asig in asignaciones" :key="asig.id"
           class="bg-white dark:bg-slate-900 rounded-2xl border border-slate-300 dark:border-slate-800 p-5 shadow-sm hover:shadow-xl hover:shadow-violet-500/5 transition-all duration-300 relative group overflow-hidden flex flex-col"
-          :class="!asig.is_active ? 'opacity-50' : ''">
+          :class="!asig.is_active ? 'opacity-70' : ''">
 
           <div class="absolute -right-6 -top-6 w-24 h-24 bg-violet-500/5 rounded-full blur-2xl group-hover:scale-150 transition-transform duration-700"></div>
 
@@ -1222,13 +1297,18 @@ function onDocenteChange() {
               <BookOpen v-if="asig.tipo_examen === 'lectura'" class="w-6 h-6" />
               <Calculator v-else class="w-6 h-6" />
             </div>
-            <div class="flex flex-wrap gap-1.5">
+            <div class="flex flex-wrap items-center gap-1.5 min-w-0">
               <span :class="asig.tipo_examen === 'lectura' ? 'text-teal-500 bg-teal-500/10' : 'text-indigo-500 bg-indigo-500/10'"
                 class="text-[10px] font-black uppercase tracking-widest px-2 py-0.5 rounded-full">
                 {{ asig.tipo_examen === 'lectura' ? 'LectoSistem' : 'MatSistem' }}
               </span>
-              <span class="text-[10px] font-black text-slate-400 uppercase tracking-widest bg-slate-100 dark:bg-slate-800 px-2 py-0.5 rounded-full">
-                {{ asig.completados }} rindiendo
+              <span :class="asig.is_active
+                ? 'text-emerald-600 bg-emerald-500/10 dark:text-emerald-400'
+                : 'text-slate-500 bg-slate-100 dark:bg-slate-800 dark:text-slate-400'"
+                class="inline-flex items-center gap-1.5 text-[10px] font-black uppercase tracking-widest px-2 py-0.5 rounded-full">
+                <span class="w-1.5 h-1.5 rounded-full shrink-0"
+                  :class="asig.is_active ? 'bg-emerald-500' : 'bg-slate-400'" />
+                {{ asig.is_active ? 'Activa' : 'Inactiva' }}
               </span>
             </div>
           </div>
@@ -1239,26 +1319,61 @@ function onDocenteChange() {
           </h3>
 
           <!-- Grade/Section -->
-          <div class="flex items-center gap-1.5 text-sm font-bold mb-3 relative z-10">
-            <span class="text-violet-600 dark:text-violet-400">{{ asig.grado_nombre ?? `Grado ${asig.grado_id}` }}</span>
-            <span v-if="asig.seccion" class="text-slate-400">· Secc. {{ asig.seccion }}</span>
+          <div class="flex items-center gap-1.5 text-sm font-bold mb-3 relative z-10 min-w-0">
+            <GraduationCap class="w-4 h-4 text-violet-500 dark:text-violet-400 shrink-0" />
+            <span class="text-violet-600 dark:text-violet-400 truncate">{{ asig.grado_nombre ?? `Grado ${asig.grado_id}` }}</span>
+            <span class="text-slate-400 dark:text-slate-500 shrink-0">
+              {{ asig.seccion ? `· Secc. ${asig.seccion}` : '· Todas las secciones' }}
+            </span>
           </div>
 
-          <!-- Metadata -->
-          <div class="space-y-1.5 flex-1 relative z-10">
-            <div v-if="asig.duracion_minutos" class="flex items-center gap-2 text-xs font-bold text-slate-400">
-              <Clock class="w-3.5 h-3.5 text-violet-400 shrink-0" />
-              <span>{{ asig.duracion_minutos }} min.</span>
+          <!-- Datos de la asignación: fecha y horario en líneas separadas -->
+          <div class="flex items-start gap-2.5 rounded-xl bg-violet-50/70 dark:bg-violet-500/10 border border-violet-100 dark:border-violet-500/20 px-3 py-2.5 mb-2 relative z-10">
+            <div class="w-8 h-8 rounded-lg bg-violet-500/10 dark:bg-violet-500/20 text-violet-600 dark:text-violet-400 flex items-center justify-center shrink-0">
+              <Calendar class="w-4 h-4" />
             </div>
-            <div v-if="asig.fecha_fin" class="flex items-center gap-2 text-xs font-bold text-slate-400">
-              <AlertCircle class="w-3.5 h-3.5 text-amber-400 shrink-0" />
-              <span class="truncate">{{ formatFechaHora(asig.fecha_inicio) }} – {{ formatFechaHora(asig.fecha_fin) }}</span>
-            </div>
-            <div v-if="asig.asignado_por_nombre" class="flex items-center gap-2 text-xs font-bold text-slate-400">
-              <User class="w-3.5 h-3.5 text-indigo-400 shrink-0" />
-              <span class="truncate">{{ asig.asignado_por_nombre }}</span>
+            <div class="min-w-0">
+              <p class="text-[9px] font-black uppercase tracking-widest text-violet-500 dark:text-violet-400 leading-none mb-1.5">
+                Aplicación
+              </p>
+              <p class="text-xs font-black text-slate-800 dark:text-slate-100 leading-tight">
+                {{ ventanasAsignacion.fechas[asig.id] }}
+              </p>
+              <p v-if="ventanasAsignacion.horas[asig.id]"
+                class="text-xs font-bold text-slate-500 dark:text-slate-400 leading-tight mt-0.5">
+                {{ ventanasAsignacion.horas[asig.id] }}
+              </p>
             </div>
           </div>
+
+          <!-- Resumen numérico -->
+          <div class="grid grid-cols-3 gap-2 mb-3 relative z-10">
+            <div class="rounded-xl bg-slate-50 dark:bg-slate-800/60 border border-slate-100 dark:border-slate-800 px-2.5 py-2">
+              <p class="text-[9px] font-black uppercase tracking-wider text-slate-400 leading-none mb-1">Duración</p>
+              <p class="text-xs font-black text-slate-700 dark:text-slate-200">
+                {{ asig.duracion_minutos ? `${asig.duracion_minutos} min` : '—' }}
+              </p>
+            </div>
+            <div class="rounded-xl bg-slate-50 dark:bg-slate-800/60 border border-slate-100 dark:border-slate-800 px-2.5 py-2">
+              <p class="text-[9px] font-black uppercase tracking-wider text-slate-400 leading-none mb-1">Intentos</p>
+              <p class="text-xs font-black text-slate-700 dark:text-slate-200">{{ asig.intentos_permitidos }}</p>
+            </div>
+            <div class="rounded-xl bg-slate-50 dark:bg-slate-800/60 border border-slate-100 dark:border-slate-800 px-2.5 py-2"
+              title="Intentos completados">
+              <p class="text-[9px] font-black uppercase tracking-wider text-slate-400 leading-none mb-1">Completados</p>
+              <p class="text-xs font-black text-emerald-600 dark:text-emerald-400">{{ asig.completados }}</p>
+            </div>
+          </div>
+
+          <!-- Quién asignó -->
+          <div v-if="asig.asignado_por_nombre" class="flex items-center gap-1.5 mb-1 relative z-10 min-w-0">
+            <User class="w-3.5 h-3.5 text-indigo-400 shrink-0" />
+            <span class="text-[9px] font-black uppercase tracking-widest text-slate-400 shrink-0">Asignado por</span>
+            <span class="text-xs font-bold text-slate-600 dark:text-slate-300 truncate"
+              :title="asig.asignado_por_nombre">{{ asig.asignado_por_nombre }}</span>
+          </div>
+
+          <div class="flex-1"></div>
 
           <!-- Actions -->
           <div class="flex items-center gap-2 pt-4 mt-4 border-t border-slate-100 dark:border-slate-800 relative z-10">
@@ -1331,10 +1446,12 @@ function onDocenteChange() {
                   <p v-if="asig.seccion" class="text-[10px] font-bold text-slate-400">Secc. {{ asig.seccion }}</p>
                 </td>
                 <td class="px-4 py-3">
-                  <span v-if="asig.fecha_inicio" class="text-[10px] font-bold text-slate-500 dark:text-slate-400 leading-relaxed">
-                    {{ formatFechaHora(asig.fecha_inicio) }}<br/>{{ formatFechaHora(asig.fecha_fin) }}
-                  </span>
-                  <span v-else class="text-xs text-slate-400">—</span>
+                  <p class="text-[10px] font-bold text-slate-500 dark:text-slate-400 leading-relaxed">
+                    {{ ventanasAsignacion.fechas[asig.id] }}
+                  </p>
+                  <p v-if="ventanasAsignacion.horas[asig.id]" class="text-[10px] font-bold text-slate-400">
+                    {{ ventanasAsignacion.horas[asig.id] }}
+                  </p>
                 </td>
                 <td class="px-4 py-3 text-center">
                   <span :class="asig.is_active ? 'bg-emerald-50 dark:bg-emerald-900/20 text-emerald-700 dark:text-emerald-400' : 'bg-slate-100 dark:bg-slate-700 text-slate-500 dark:text-slate-400'"
@@ -1945,7 +2062,7 @@ function onDocenteChange() {
           
           <div class="absolute inset-0 bg-black/50 backdrop-blur-sm transition-opacity cursor-pointer" @click="showResultados = false"></div>
 
-          <div class="relative bg-white dark:bg-slate-900 w-full sm:max-w-2xl max-h-[94dvh] sm:max-h-[85vh] flex flex-col sm:rounded-2xl rounded-t-2xl shadow-2xl overflow-hidden z-10 animate-slide-up">
+          <div class="relative bg-white dark:bg-slate-900 w-full sm:max-w-4xl max-h-[94dvh] sm:max-h-[85vh] flex flex-col sm:rounded-2xl rounded-t-2xl shadow-2xl overflow-hidden z-10 animate-slide-up">
 
             <!-- Drag handle mobile -->
             <div class="sm:hidden flex justify-center pt-3 pb-1 shrink-0 cursor-pointer" @click="showResultados = false">
@@ -1972,7 +2089,7 @@ function onDocenteChange() {
                   <div class="flex flex-wrap items-center gap-1.5 mt-2">
                     <span class="inline-flex items-center gap-1.5 rounded-full bg-violet-50 dark:bg-violet-500/10 px-2.5 py-1 text-[10px] font-black uppercase tracking-wider text-violet-600 dark:text-violet-400 leading-none">
                       <Users class="w-3 h-3" />
-                      {{ (resultados[resultadosAsig?.id ?? 0] ?? []).length }} estudiantes
+                      {{ resultadosAsignacionActual.length }} estudiantes
                     </span>
                     <span v-if="resultadosAsig"
                       :class="resultadosAsig.is_active
@@ -1990,32 +2107,81 @@ function onDocenteChange() {
                       </span>
                       En vivo
                     </span>
-                    <span v-if="resumenLive.enProgreso > 0"
-                      class="inline-flex items-center gap-1.5 rounded-full bg-amber-50 dark:bg-amber-500/10 px-2.5 py-1 text-[10px] font-black uppercase tracking-wider text-amber-700 dark:text-amber-400 leading-none">
-                      <Timer class="w-3 h-3" />
-                      {{ resumenLive.enProgreso }} en curso
-                    </span>
-                    <span v-if="resumenLive.completados > 0"
-                      class="inline-flex items-center gap-1.5 rounded-full bg-emerald-50 dark:bg-emerald-500/10 px-2.5 py-1 text-[10px] font-black uppercase tracking-wider text-emerald-700 dark:text-emerald-400 leading-none">
-                      <CheckCircle2 class="w-3 h-3" />
-                      {{ resumenLive.completados }} completados
-                    </span>
                   </div>
                 </div>
               </div>
               <div class="flex items-center gap-2 shrink-0">
-                <button type="button" @click="exportarReporteAsignacion" :disabled="exportandoReporte"
-                  :aria-busy="exportandoReporte"
-                  title="Descargar Excel de estudiantes evaluados"
-                  aria-label="Descargar Excel de estudiantes evaluados"
-                  class="p-2.5 bg-emerald-50 dark:bg-emerald-500/10 text-emerald-600 dark:text-emerald-400 hover:bg-emerald-100 dark:hover:bg-emerald-500/20 rounded-xl transition-all cursor-pointer disabled:opacity-60 disabled:cursor-wait">
-                  <Loader2 v-if="exportandoReporte" class="w-5 h-5 animate-spin" />
-                  <FileSpreadsheet v-else class="w-5 h-5" />
-                </button>
                 <button @click="showResultados = false" aria-label="Cerrar reporte"
                   class="p-2.5 bg-slate-100 dark:bg-slate-800 text-slate-400 hover:text-slate-600 dark:hover:text-slate-200 rounded-xl transition-all cursor-pointer shrink-0">
                   <X class="w-5 h-5" />
                 </button>
+              </div>
+            </div>
+
+            <!-- Resumen de avance del aula -->
+            <div v-if="!loadingResultados && resumenProgreso.total > 0"
+              class="shrink-0 px-5 sm:px-8 py-4 border-b border-slate-100 dark:border-slate-800 bg-gradient-to-r from-violet-50/70 via-white to-indigo-50/50 dark:from-violet-500/5 dark:via-transparent dark:to-indigo-500/5">
+              <div class="grid grid-cols-2 sm:grid-cols-4 gap-2">
+                <div class="flex items-center justify-between gap-2 rounded-xl bg-white/80 dark:bg-slate-800/60 border border-slate-200/70 dark:border-slate-700/60 px-3 py-2">
+                  <span class="text-[9px] font-black uppercase tracking-wider text-slate-400 leading-none">Estudiantes</span>
+                  <span class="text-sm font-black text-slate-800 dark:text-white leading-none tabular-nums">{{ resumenProgreso.total }}</span>
+                </div>
+                <div class="flex items-center justify-between gap-2 rounded-xl bg-white/80 dark:bg-slate-800/60 border border-slate-200/70 dark:border-slate-700/60 px-3 py-2">
+                  <span class="text-[9px] font-black uppercase tracking-wider text-slate-400 leading-none">Completados</span>
+                  <span class="text-sm font-black text-emerald-600 dark:text-emerald-400 leading-none tabular-nums">{{ resumenProgreso.completados }}</span>
+                </div>
+                <div class="flex items-center justify-between gap-2 rounded-xl bg-white/80 dark:bg-slate-800/60 border border-slate-200/70 dark:border-slate-700/60 px-3 py-2">
+                  <span class="text-[9px] font-black uppercase tracking-wider text-slate-400 leading-none">En curso</span>
+                  <span class="text-sm font-black text-amber-600 dark:text-amber-400 leading-none tabular-nums">{{ resumenProgreso.enProgreso }}</span>
+                </div>
+                <div class="flex items-center justify-between gap-2 rounded-xl bg-white/80 dark:bg-slate-800/60 border border-slate-200/70 dark:border-slate-700/60 px-3 py-2">
+                  <span class="text-[9px] font-black uppercase tracking-wider text-slate-400 leading-none">Sin intento</span>
+                  <span class="text-sm font-black text-slate-500 dark:text-slate-400 leading-none tabular-nums">{{ resumenProgreso.sinIntento }}</span>
+                </div>
+              </div>
+              <div class="mt-3 flex items-center gap-3">
+                <div class="h-2 flex-1 rounded-full bg-slate-200/80 dark:bg-slate-800 overflow-hidden">
+                  <div class="h-full rounded-full bg-gradient-to-r from-emerald-400 to-teal-500 transition-all duration-500"
+                    :style="{ width: `${resumenProgreso.pct}%` }"></div>
+                </div>
+                <span class="shrink-0 text-[10px] font-black uppercase tracking-wider text-emerald-600 dark:text-emerald-400 tabular-nums">
+                  {{ resumenProgreso.pct }}% de avance
+                </span>
+              </div>
+            </div>
+
+            <!-- Barra del listado: filtros + exportación -->
+            <div v-if="!loadingResultados"
+              class="shrink-0 flex flex-wrap items-center gap-2 px-5 sm:px-8 py-2.5 border-b border-slate-100 dark:border-slate-800">
+              <div v-if="resumenProgreso.total > 0" class="flex flex-wrap items-center gap-1.5">
+                <button v-for="f in filtrosResultado" :key="f.key" type="button"
+                  @click="filtroResultado = f.key" :aria-pressed="filtroResultado === f.key"
+                  class="inline-flex items-center gap-1.5 rounded-full px-2.5 py-1 text-[10px] font-black uppercase tracking-wider border transition-all cursor-pointer"
+                  :class="filtroResultado === f.key
+                    ? 'bg-violet-600 text-white border-violet-600 shadow-sm shadow-violet-600/20'
+                    : 'bg-white dark:bg-slate-800 text-slate-500 dark:text-slate-400 border-slate-200 dark:border-slate-700 hover:border-violet-300 dark:hover:border-violet-500/50'">
+                  {{ f.label }}
+                  <span class="tabular-nums opacity-70">{{ f.count }}</span>
+                </button>
+              </div>
+              <div class="ml-auto flex flex-wrap items-center gap-2 shrink-0">
+                <BaseButton variant="secondary" size="sm"
+                  title="Ver la escala de calificación por niveles CNEB"
+                  @click="showEscalaCneb = true">
+                  <template #icon>
+                    <Award class="w-3.5 h-3.5 text-teal-500" />
+                  </template>
+                  <span>Escala CNEB</span>
+                </BaseButton>
+                <BaseButton variant="secondary" size="sm"
+                  :loading="exportandoReporte"
+                  title="Descargar el reporte de estudiantes evaluados en Excel"
+                  @click="exportarReporteAsignacion">
+                  <template #icon>
+                    <FileTypeIcon extension="xlsx" size="xs" />
+                  </template>
+                  <span>Descargar reporte en Excel</span>
+                </BaseButton>
               </div>
             </div>
 
@@ -2027,7 +2193,7 @@ function onDocenteChange() {
                 <p class="text-xs font-bold text-slate-400 uppercase tracking-widest">Cargando reporte detallado…</p>
               </div>
 
-              <div v-else-if="(resultados[resultadosAsig?.id ?? 0] ?? []).length === 0"
+              <div v-else-if="resultadosAsignacionActual.length === 0"
                 class="flex flex-col items-center justify-center py-24 gap-4 text-center px-8">
                 <div class="w-20 h-20 bg-slate-50 dark:bg-slate-800 rounded-2xl flex items-center justify-center mb-2">
                    <Users class="w-10 h-10 text-slate-300 dark:text-slate-600" />
@@ -2040,79 +2206,101 @@ function onDocenteChange() {
                 </div>
               </div>
 
-              <div v-else class="divide-y divide-slate-100 dark:divide-slate-800">
-                <div v-for="r in resultados[resultadosAsig?.id ?? 0]" :key="r.estudiante_id ?? r.codigo ?? r.estudiante"
-                  class="flex flex-col gap-3 px-5 py-4 transition-colors hover:bg-slate-50 dark:hover:bg-slate-800/40 sm:flex-row sm:items-center sm:gap-4 sm:px-8"
-                  :class="recienActualizado(r.estudiante_id) ? 'bg-teal-50/60 dark:bg-teal-500/5' : ''">
+              <div v-else>
+                <!-- Cabecera de columnas del listado (escritorio) -->
+                <div class="hidden sm:grid sm:grid-cols-[minmax(0,1fr)_8rem_8rem_7rem_5.5rem] gap-3 px-8 py-2.5 bg-slate-50 dark:bg-slate-800/60 border-b border-slate-100 dark:border-slate-800 text-[9px] font-black uppercase tracking-widest text-slate-400">
+                  <span>Estudiante</span>
+                  <span>Estado</span>
+                  <span>Nivel de logro</span>
+                  <span>CNEB</span>
+                  <span class="text-right">Puntaje</span>
+                </div>
 
-                  <div class="flex items-center gap-3.5 min-w-0 flex-1">
-                    <div class="w-11 h-11 rounded-full bg-gradient-to-br from-violet-100 to-indigo-100 dark:from-violet-900/30 dark:to-indigo-900/30 flex items-center justify-center flex-shrink-0">
-                      <span class="text-sm font-black text-violet-600 dark:text-violet-400">
-                        {{ (r.estudiante || r.codigo || '?').slice(0, 2).toUpperCase() }}
-                      </span>
+                <div v-if="resultadosFiltrados.length === 0"
+                  class="flex flex-col items-center justify-center gap-3 px-8 py-16 text-center">
+                  <div class="w-14 h-14 rounded-2xl bg-slate-50 dark:bg-slate-800 flex items-center justify-center">
+                    <CheckCircle2 class="w-7 h-7 text-slate-300 dark:text-slate-600" />
+                  </div>
+                  <p class="text-sm font-black text-slate-700 dark:text-slate-200">Sin estudiantes en este estado</p>
+                  <button type="button" @click="filtroResultado = 'todos'"
+                    class="text-xs font-bold text-violet-600 dark:text-violet-400 hover:underline cursor-pointer">
+                    Ver todos los estudiantes
+                  </button>
+                </div>
+
+                <div v-else class="divide-y divide-slate-100 dark:divide-slate-800">
+                  <div v-for="r in resultadosFiltrados" :key="r.estudiante_id ?? r.codigo ?? r.estudiante"
+                    class="grid grid-cols-[minmax(0,1fr)_auto] items-center gap-x-3 gap-y-2 px-5 py-4 transition-colors hover:bg-slate-50 dark:hover:bg-slate-800/40 sm:grid-cols-[minmax(0,1fr)_8rem_8rem_7rem_5.5rem] sm:px-8 sm:py-3.5"
+                    :class="recienActualizado(r.estudiante_id) ? 'bg-teal-50/60 dark:bg-teal-500/5' : ''">
+
+                    <!-- Estudiante -->
+                    <div class="flex items-center gap-3 min-w-0 sm:col-start-1 sm:row-start-1">
+                      <div class="w-10 h-10 rounded-full bg-gradient-to-br from-violet-100 to-indigo-100 dark:from-violet-900/30 dark:to-indigo-900/30 flex items-center justify-center shrink-0">
+                        <span class="text-sm font-black text-violet-600 dark:text-violet-400">
+                          {{ (r.estudiante || r.codigo || '?').slice(0, 2).toUpperCase() }}
+                        </span>
+                      </div>
+                      <div class="min-w-0">
+                        <p class="text-sm font-black text-slate-800 dark:text-slate-200 truncate leading-tight">
+                          {{ r.estudiante || r.codigo }}
+                        </p>
+                        <div class="flex flex-wrap items-center gap-x-2 gap-y-0.5 mt-1">
+                          <span v-if="r.codigo" class="text-[10px] font-black text-slate-400 uppercase tracking-wider font-mono">{{ r.codigo }}</span>
+                          <template v-if="r.grado || r.seccion">
+                            <span class="w-1 h-1 rounded-full bg-slate-300 dark:bg-slate-700"></span>
+                            <span class="text-[10px] font-bold text-slate-400">
+                              {{ r.grado || 'Sin grado' }}<span v-if="r.seccion"> · Secc. {{ r.seccion }}</span>
+                            </span>
+                          </template>
+                        </div>
+                      </div>
                     </div>
 
-                    <div class="min-w-0">
-                      <p class="text-sm sm:text-base font-black text-slate-800 dark:text-slate-200 truncate leading-tight">{{ r.estudiante || r.codigo }}</p>
-                      <div class="flex flex-wrap items-center gap-x-2.5 gap-y-1 mt-1.5">
-                        <span class="text-[10px] font-black text-slate-400 uppercase tracking-wider font-mono">{{ r.codigo }}</span>
-                        <template v-if="r.grado || r.seccion">
-                          <span class="w-1 h-1 rounded-full bg-slate-300 dark:bg-slate-700"></span>
-                          <span class="text-[10px] font-bold text-slate-400">
-                            {{ r.grado || 'Sin grado' }}<span v-if="r.seccion"> · Secc. {{ r.seccion }}</span>
-                          </span>
-                        </template>
-                        <template v-if="r.fecha">
-                          <span class="w-1 h-1 rounded-full bg-slate-300 dark:bg-slate-700"></span>
-                          <span class="text-[10px] font-bold text-slate-400 flex items-center gap-1">
-                            <Clock class="w-3 h-3" />
-                            {{ formatFechaHora(r.fecha) }}
-                          </span>
-                        </template>
-                        <template v-else-if="r.estado === 'en_progreso' && r.fecha_inicio">
-                          <span class="w-1 h-1 rounded-full bg-slate-300 dark:bg-slate-700"></span>
-                          <span class="text-[10px] font-bold text-amber-600 dark:text-amber-400 flex items-center gap-1">
-                            <Timer class="w-3 h-3" />
-                            en curso {{ tiempoEnCurso(r.fecha_inicio) }}
-                          </span>
-                        </template>
+                    <!-- Puntaje -->
+                    <div class="text-right sm:col-start-5 sm:row-start-1">
+                      <p v-if="r.puntaje !== null" class="text-lg font-black tabular-nums text-slate-800 dark:text-white leading-none">
+                        {{ r.puntaje?.toFixed(0) }}<span class="text-xs font-bold text-slate-400 ml-0.5">%</span>
+                      </p>
+                      <p v-else class="text-sm font-black text-slate-300 dark:text-slate-600 leading-none">—</p>
+                      <p v-if="r.correctas !== null && r.total !== null"
+                        class="text-[9px] font-bold text-slate-400 mt-1 tabular-nums whitespace-nowrap">
+                        {{ r.correctas }}/{{ r.total }} correctas
+                      </p>
+                    </div>
+
+                    <!-- Estado, nivel y CNEB: una fila en móvil, tres columnas en escritorio -->
+                    <div class="col-span-2 flex flex-wrap items-center gap-x-3 gap-y-1.5 sm:contents">
+                      <div class="flex flex-wrap items-center gap-2 sm:col-start-2 sm:row-start-1 sm:flex-col sm:items-start sm:gap-1">
+                        <span :class="estadoColors[r.estado] ?? estadoColors.sin_intento"
+                          class="inline-flex items-center rounded-full px-2.5 py-1 text-[10px] font-black uppercase tracking-wider leading-none border border-transparent whitespace-nowrap">
+                          {{ estadoLabels[r.estado] ?? r.estado }}
+                        </span>
+                        <span v-if="r.fecha" class="inline-flex items-center gap-1 text-[9px] font-bold text-slate-400 whitespace-nowrap">
+                          <Clock class="w-3 h-3 shrink-0" />
+                          {{ formatFechaHoraCorta(r.fecha) }}
+                        </span>
+                        <span v-else-if="r.estado === 'en_progreso' && r.fecha_inicio"
+                          class="inline-flex items-center gap-1 text-[9px] font-bold text-amber-600 dark:text-amber-400 whitespace-nowrap">
+                          <Timer class="w-3 h-3 shrink-0" />
+                          {{ tiempoEnCurso(r.fecha_inicio) }}
+                        </span>
+                      </div>
+
+                      <div class="sm:col-start-3 sm:row-start-1">
+                        <span v-if="r.nivel_logro" :class="nivelColors[r.nivel_logro]"
+                          class="inline-flex items-center rounded-full px-2.5 py-1 text-[10px] font-black uppercase tracking-wider leading-none border border-transparent whitespace-nowrap">
+                          {{ nivelLabels[r.nivel_logro] ?? r.nivel_logro }}
+                        </span>
+                        <span v-else class="text-xs font-bold text-slate-300 dark:text-slate-600">—</span>
+                      </div>
+
+                      <div class="sm:col-start-4 sm:row-start-1">
+                        <EscalaCnebBadge v-if="r.nivel_cneb" :nivel="r.nivel_cneb" :nota="r.nota_vigesimal" />
+                        <span v-else class="text-xs font-bold text-slate-300 dark:text-slate-600">—</span>
                       </div>
                     </div>
                   </div>
-
-                  <div class="flex flex-wrap items-center gap-2 pl-14 shrink-0 sm:flex-col sm:items-end sm:gap-1.5 sm:pl-0">
-                    <div class="flex items-center gap-2">
-                      <span v-if="r.puntaje !== null" class="text-lg font-black tabular-nums text-slate-800 dark:text-white leading-none">
-                        {{ r.puntaje?.toFixed(0) }}<span class="text-xs font-bold text-slate-400 ml-0.5">%</span>
-                      </span>
-                      <span :class="estadoColors[r.estado] ?? estadoColors.sin_intento"
-                        class="inline-flex items-center rounded-full px-2.5 py-1 text-[10px] font-black uppercase tracking-wider leading-none border border-transparent">
-                        {{ estadoLabels[r.estado] ?? r.estado }}
-                      </span>
-                    </div>
-                    <div v-if="r.nivel_logro" :class="nivelColors[r.nivel_logro]"
-                      class="inline-flex items-center rounded-full px-2.5 py-1 text-[10px] font-black uppercase tracking-wider leading-none border border-transparent">
-                      {{ nivelLabels[r.nivel_logro] ?? r.nivel_logro }}
-                    </div>
-                    <EscalaCnebBadge v-if="r.nivel_cneb" :nivel="r.nivel_cneb" :nota="r.nota_vigesimal" />
-                  </div>
                 </div>
-              </div>
-
-              <!-- Escala de calificación -->
-              <div class="px-5 sm:px-8 py-5 border-t border-slate-100 dark:border-slate-800">
-                <button
-                  type="button"
-                  @click="showEscalaCneb = true"
-                  aria-haspopup="dialog"
-                  class="group w-full flex items-center justify-between gap-3 py-1 text-xs font-bold text-slate-500 dark:text-slate-400 hover:text-slate-700 dark:hover:text-slate-200 transition-colors cursor-pointer"
-                >
-                  <span class="inline-flex items-center gap-2">
-                    <Award class="w-4 h-4 text-teal-500" />
-                    Ver escala de calificación (CNEB)
-                  </span>
-                  <ChevronRight class="w-4 h-4 shrink-0 transition-transform group-hover:translate-x-0.5" />
-                </button>
               </div>
 
             </div>

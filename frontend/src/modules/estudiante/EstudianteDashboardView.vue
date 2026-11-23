@@ -8,6 +8,7 @@ import { isSidebarCollapsed } from './composables/useStudentLayout'
 import BaseButton from '../../shared/components/BaseButton.vue'
 import Footer from '../../shared/components/Footer.vue'
 import EscalaCnebBadge from '../../shared/components/EscalaCnebBadge.vue'
+import ReporteIncidente from '../home/components/ReporteIncidente.vue'
 import {
   Trophy, Flame, Target, Sparkles,
   BookOpen, Star, Zap,
@@ -348,6 +349,8 @@ const nivelActual = computed(() => nivelLogro.value ? nivelConfig[nivelLogro.val
       </section>
 
     </main>
+
+    <ReporteIncidente bottom-class="bottom-5 sm:bottom-6" />
 
     <Footer />
   </div>

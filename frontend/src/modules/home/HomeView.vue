@@ -3,13 +3,16 @@ import { ref, computed, onMounted, watch } from 'vue';
 import {
   BookOpen, Calculator, Sparkles, GraduationCap, Users, ArrowRight,
   BarChart3, Building2, MapPin, ClipboardList, Loader2, ChevronRight, School,
-  SlidersHorizontal, Check, GripVertical, UserCog, Activity
+  SlidersHorizontal, Check, GripVertical, UserCog, Activity,
+  LayoutGrid, RotateCcw, List, MessageSquareWarning
 } from 'lucide-vue-next';
 import { useRouter } from 'vue-router';
 import { useAuthStore } from '../../stores/auth';
 import UserBadge from '../../shared/components/UserBadge.vue';
 import BaseButton from '../../shared/components/BaseButton.vue';
 import Footer from '../../shared/components/Footer.vue';
+import ReporteIncidente from './components/ReporteIncidente.vue';
+import { Toast } from '../../shared/utils/swal';
 import logoDre from '../../assets/logo.png';
 
 const router = useRouter();
@@ -63,13 +66,13 @@ const managementItems = computed<NavItem[]>(() => {
     items.push({ label: 'Aulas', sub: 'Códigos de clase para matricular estudiantes', icon: School, color: 'from-indigo-400 to-purple-500', route: '/codigos-clase' });
     items.push({ label: 'Asignaciones', sub: 'Resultados de las evaluaciones de tu IE', icon: ClipboardList, color: 'from-rose-400 to-pink-500', route: '/asignaciones' });
     items.push({ label: 'Usuarios', sub: 'Administra cuentas de docentes y estudiantes', icon: Users, color: 'from-violet-400 to-pink-500', route: '/admin/usuarios' });
-    if (auth.canAccessGestionEstudiantes) items.push({ label: 'Gestión de Estudiantes', sub: 'Reasigna o elimina nóminas mal cargadas', icon: UserCog, color: 'from-amber-400 to-orange-500', route: '/gestion-estudiantes' });
+    if (auth.canAccessGestionEstudiantes) items.push({ label: 'Estudiantes', sub: 'Reasigna o elimina nóminas mal cargadas', icon: UserCog, color: 'from-amber-400 to-orange-500', route: '/gestion-estudiantes' });
     items.push({ label: 'Métricas', sub: 'Estadísticas de uso de la plataforma', icon: BarChart3, color: 'from-indigo-500 to-violet-600', route: '/admin/metricas' });
   }
   if (auth.isResponsableUGEL) {
     items.push({ label: 'Mi UGEL', sub: 'Estadísticas y detalle de tu UGEL', icon: MapPin, color: 'from-teal-400 to-emerald-500', route: '/mi-ugel' });
     items.push({ label: 'Instituciones', sub: 'Instituciones educativas de tu UGEL', icon: Building2, color: 'from-indigo-400 to-purple-500', route: '/admin/instituciones' });
-    if (auth.canAccessGestionEstudiantes) items.push({ label: 'Gestión de Estudiantes', sub: 'Reasigna o elimina nóminas mal cargadas', icon: UserCog, color: 'from-amber-400 to-orange-500', route: '/gestion-estudiantes' });
+    if (auth.canAccessGestionEstudiantes) items.push({ label: 'Estudiantes', sub: 'Reasigna o elimina nóminas mal cargadas', icon: UserCog, color: 'from-amber-400 to-orange-500', route: '/gestion-estudiantes' });
     items.push({ label: 'Métricas', sub: 'Estadísticas de uso de la plataforma', icon: BarChart3, color: 'from-violet-400 to-pink-500', route: '/admin/metricas' });
   }
   if (auth.isEspecialista) {
@@ -79,9 +82,10 @@ const managementItems = computed<NavItem[]>(() => {
     if (auth.canAccessAdminUgeles) items.push({ label: 'UGELes', sub: 'Administra las UGELes del sistema', icon: MapPin, color: 'from-teal-500 to-cyan-600', route: '/admin/ugeles' });
     if (auth.canAccessAdminInstituciones) items.push({ label: 'Instituciones', sub: 'Instituciones educativas del sistema', icon: Building2, color: 'from-indigo-400 to-blue-500', route: '/admin/instituciones' });
     if (auth.canAccessAdminUsuarios) items.push({ label: 'Usuarios', sub: 'Crea y administra las cuentas de acceso', icon: Users, color: 'from-violet-400 to-pink-500', route: '/admin/usuarios' });
-    if (auth.canAccessGestionEstudiantes) items.push({ label: 'Gestión de Estudiantes', sub: 'Reasigna o elimina nóminas mal cargadas', icon: UserCog, color: 'from-amber-400 to-orange-500', route: '/gestion-estudiantes' });
+    if (auth.canAccessGestionEstudiantes) items.push({ label: 'Estudiantes', sub: 'Reasigna o elimina nóminas mal cargadas', icon: UserCog, color: 'from-amber-400 to-orange-500', route: '/gestion-estudiantes' });
     if (auth.canAccessMetricas) items.push({ label: 'Métricas', sub: 'Estadísticas de uso de la plataforma', icon: BarChart3, color: 'from-indigo-500 to-violet-600', route: '/admin/metricas' });
     if (auth.canAccessMonitoreo) items.push({ label: 'Monitoreo', sub: 'Sesiones activas y accesos en tiempo real', icon: Activity, color: 'from-rose-500 to-red-600', route: '/admin/monitoreo' });
+    items.push({ label: 'Reportes', sub: 'Incidentes y sugerencias de los usuarios', icon: MessageSquareWarning, color: 'from-amber-400 to-orange-500', route: '/admin/reportes' });
     if (auth.canAccessCodigosClase) items.push({ label: 'Aulas', sub: 'Códigos de clase para matricular estudiantes', icon: School, color: 'from-teal-400 to-emerald-500', route: '/codigos-clase' });
     if (auth.canAccessAsignaciones) items.push({ label: 'Asignaciones', sub: 'Resultados de las evaluaciones asignadas', icon: ClipboardList, color: 'from-violet-400 to-purple-500', route: '/asignaciones' });
   }
@@ -110,6 +114,17 @@ const isReorganizing = ref(false);
 const dragIndex = ref<number | null>(null);
 const dragOverIndex = ref<number | null>(null);
 const orderedManagementItems = ref<NavItem[]>([]);
+
+// Vista de los módulos de gestión: cuadrícula compacta o listado
+type ManagementViewMode = 'grid' | 'list';
+const viewMode = ref<ManagementViewMode>(
+  localStorage.getItem('sieva_mgmt_view') === 'list' ? 'list' : 'grid'
+);
+
+const toggleViewMode = () => {
+  viewMode.value = viewMode.value === 'grid' ? 'list' : 'grid';
+  localStorage.setItem('sieva_mgmt_view', viewMode.value);
+};
 
 const saveOrder = () => {
   const userKey = auth.user?.dni || auth.userRole || 'guest';
@@ -157,6 +172,13 @@ const toggleReorganize = () => {
   } else {
     isReorganizing.value = true;
   }
+};
+
+const resetOrder = () => {
+  const userKey = auth.user?.dni || auth.userRole || 'guest';
+  localStorage.removeItem(`sieva_mgmt_order_${userKey}`);
+  orderedManagementItems.value = [...managementItems.value];
+  Toast.fire({ icon: 'success', title: 'Organización restablecida' });
 };
 
 const onDragStart = (index: number, event: DragEvent) => {
@@ -258,17 +280,17 @@ const onDragEnd = () => {
       </div>
 
       <!-- Workspace grid -->
-      <div class="grid gap-6" :class="hasManagement ? 'lg:grid-cols-[1fr_300px]' : ''">
+      <div class="grid gap-6" :class="hasModules && hasManagement ? 'lg:grid-cols-[1fr_300px]' : ''">
 
-        <!-- LEFT: Módulos IA -->
-        <div v-if="hasModules" class="space-y-3">
+        <!-- Módulos IA -->
+        <section v-if="hasModules" class="space-y-3">
           <div class="flex items-center gap-2 mb-4">
             <Sparkles class="w-4 h-4 text-slate-400" />
             <span class="text-xs font-bold text-slate-400 dark:text-slate-500 uppercase tracking-widest">Módulos con
               IA</span>
           </div>
 
-          <div class="grid grid-cols-2 gap-3">
+          <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
  
              <!-- LectoSistem -->
              <button v-if="auth.canAccessLectosistem" @click="router.push('/lectosistem')"
@@ -338,28 +360,112 @@ const onDragEnd = () => {
              </button>
  
            </div>
-        </div>
+        </section>
 
-        <!-- RIGHT: Gestión -->
-        <div v-if="hasManagement" class="space-y-2">
-          <div class="flex items-center justify-between mb-4">
-            <span class="text-xs font-bold text-slate-400 dark:text-slate-500 uppercase tracking-widest">Gestión</span>
-            <BaseButton
-              type="button"
-              size="sm"
-              :variant="isReorganizing ? 'primary' : 'secondary'"
-              @click="toggleReorganize"
-            >
-              <template #icon>
-                <component :is="isReorganizing ? Check : SlidersHorizontal" class="w-3.5 h-3.5" />
-              </template>
-              {{ isReorganizing ? 'Guardar' : 'Reorganizar' }}
-            </BaseButton>
+        <!-- Gestión -->
+        <section v-if="hasManagement" class="space-y-2 w-full max-w-[340px]">
+          <div class="flex items-center justify-between gap-2 mb-3">
+            <div class="flex items-center gap-1.5">
+              <LayoutGrid class="w-3.5 h-3.5 text-slate-400" />
+              <span class="text-xs font-bold text-slate-400 dark:text-slate-500 uppercase tracking-widest">Gestión</span>
+            </div>
+            <div class="flex items-center gap-1">
+              <button
+                type="button"
+                :title="viewMode === 'grid' ? 'Ver como listado' : 'Ver como cuadrícula'"
+                :aria-label="viewMode === 'grid' ? 'Ver como listado' : 'Ver como cuadrícula'"
+                class="inline-flex items-center justify-center w-7 h-7 rounded-lg text-slate-400 dark:text-slate-500 bg-white dark:bg-slate-800 border border-slate-200 dark:border-slate-700 hover:bg-slate-50 dark:hover:bg-slate-700 hover:text-slate-600 dark:hover:text-slate-300 transition-colors cursor-pointer"
+                @click="toggleViewMode"
+              >
+                <component :is="viewMode === 'grid' ? List : LayoutGrid" class="w-3.5 h-3.5" />
+              </button>
+              <BaseButton
+                v-if="isReorganizing"
+                type="button"
+                size="xs"
+                variant="secondary"
+                @click="resetOrder"
+              >
+                <template #icon>
+                  <RotateCcw class="w-3.5 h-3.5" />
+                </template>
+                Restablecer
+              </BaseButton>
+              <BaseButton
+                type="button"
+                size="xs"
+                :variant="isReorganizing ? 'primary' : 'secondary'"
+                @click="toggleReorganize"
+              >
+                <template #icon>
+                  <component :is="isReorganizing ? Check : SlidersHorizontal" class="w-3.5 h-3.5" />
+                </template>
+                {{ isReorganizing ? 'Guardar' : 'Reorganizar' }}
+              </BaseButton>
+            </div>
           </div>
 
+          <p
+            v-if="isReorganizing"
+            class="flex items-center gap-1 text-[10px] text-slate-400 dark:text-slate-500 mb-2"
+          >
+            <GripVertical class="w-3 h-3 shrink-0" />
+            Arrastra para reordenar
+          </p>
+
+          <!-- Vista cuadrícula -->
+          <div v-if="viewMode === 'grid'" class="grid grid-cols-3 gap-2">
+            <div
+              v-for="(item, i) in orderedManagementItems"
+              :key="item.route"
+              :draggable="isReorganizing"
+              @dragstart="onDragStart(i, $event)"
+              @dragover="onDragOver(i, $event)"
+              @drop="onDrop(i, $event)"
+              @dragend="onDragEnd"
+              @click="!isReorganizing && router.push(item.route)"
+              class="mgmt-card select-none group relative flex flex-col items-center justify-center gap-2 px-1.5 py-3 aspect-square rounded-xl bg-white dark:bg-slate-900 border border-slate-300 dark:border-slate-800 shadow-sm transition-all duration-150 will-change-transform"
+              :class="[
+                isReorganizing
+                  ? 'cursor-grab active:cursor-grabbing hover:border-teal-300 dark:hover:border-teal-700 hover:shadow-md'
+                  : 'cursor-pointer hover:z-20 hover:border-teal-300 dark:hover:border-teal-700 hover:shadow-md hover:-translate-y-0.5',
+                dragIndex === i ? 'opacity-40 border-dashed border-slate-400 dark:border-slate-500' : '',
+                dragOverIndex === i && dragIndex !== i ? 'ring-2 ring-teal-500/70 border-teal-500 bg-teal-50/40 dark:bg-teal-950/20' : ''
+              ]"
+            >
+              <!-- Drag Handle -->
+              <GripVertical
+                v-if="isReorganizing"
+                class="absolute top-1 right-1 w-3 h-3 text-slate-400 dark:text-slate-600" />
+
+              <!-- Icon -->
+              <div
+                class="w-9 h-9 rounded-lg bg-gradient-to-br shrink-0 flex items-center justify-center shadow-sm mgmt-icon"
+                :class="item.color">
+                <component :is="item.icon" class="w-4 h-4 text-white" />
+              </div>
+
+              <p class="w-full text-center text-[10px] font-bold text-slate-700 dark:text-slate-200 leading-tight line-clamp-2">
+                {{ item.label }}
+              </p>
+
+              <!-- Tooltip con la descripción del módulo -->
+              <div
+                v-if="!isReorganizing"
+                role="tooltip"
+                class="pointer-events-none absolute left-1/2 top-full z-30 mt-2 w-max max-w-[180px] -translate-x-1/2 translate-y-1 rounded-lg bg-slate-800 px-2.5 py-1.5 text-center text-[10px] font-semibold leading-snug text-white opacity-0 shadow-lg shadow-slate-900/25 ring-1 ring-black/5 transition-all duration-150 group-hover:translate-y-0 group-hover:opacity-100 dark:bg-slate-700 dark:text-slate-100"
+              >
+                {{ item.sub }}
+                <span
+                  class="absolute bottom-full left-1/2 -ml-1 h-2 w-2 -translate-y-1 rotate-45 bg-slate-800 dark:bg-slate-700"></span>
+              </div>
+            </div>
+          </div>
+
+          <!-- Vista listado -->
           <div
-            class="bg-white dark:bg-slate-900 rounded-2xl border border-slate-300 dark:border-slate-800 overflow-hidden shadow-sm transition-all duration-300"
-            :class="{ 'ring-2 ring-teal-500/20 border-teal-500/50': isReorganizing }"
+            v-else
+            class="bg-white dark:bg-slate-900 rounded-2xl border border-slate-300 dark:border-slate-800 overflow-hidden shadow-sm divide-y divide-slate-200 dark:divide-slate-800"
           >
             <div
               v-for="(item, i) in orderedManagementItems"
@@ -370,43 +476,46 @@ const onDragEnd = () => {
               @drop="onDrop(i, $event)"
               @dragend="onDragEnd"
               @click="!isReorganizing && router.push(item.route)"
-              class="mgmt-item select-none w-full flex items-center gap-3 px-4 py-3 text-left transition-all duration-150 group"
+              class="mgmt-card select-none group flex items-center gap-2.5 px-3 py-2.5 transition-colors duration-150"
               :class="[
-                isReorganizing ? 'cursor-grab active:cursor-grabbing hover:bg-slate-50/50 dark:hover:bg-slate-800/30' : 'cursor-pointer hover:bg-slate-50 dark:hover:bg-slate-800/60',
-                i < orderedManagementItems.length - 1 ? 'border-b border-slate-300 dark:border-slate-800' : '',
+                isReorganizing
+                  ? 'cursor-grab active:cursor-grabbing hover:bg-slate-50/50 dark:hover:bg-slate-800/30'
+                  : 'cursor-pointer hover:bg-slate-50 dark:hover:bg-slate-800/60',
                 dragIndex === i ? 'opacity-40 bg-slate-100 dark:bg-slate-800/40' : '',
-                dragOverIndex === i && dragIndex !== i ? 'bg-teal-50/30 dark:bg-teal-950/10 border-t-2 border-t-teal-500' : ''
+                dragOverIndex === i && dragIndex !== i ? 'bg-teal-50/50 dark:bg-teal-950/20' : ''
               ]"
             >
-              <!-- Drag Handle -->
-              <div v-if="isReorganizing" class="text-slate-400 dark:text-slate-600 mr-1 cursor-grab hover:text-slate-600 dark:hover:text-slate-400">
-                <GripVertical class="w-4 h-4" />
-              </div>
+              <GripVertical
+                v-if="isReorganizing"
+                class="w-3.5 h-3.5 shrink-0 text-slate-400 dark:text-slate-600 cursor-grab" />
 
-              <!-- Icon -->
               <div
                 class="w-8 h-8 rounded-lg bg-gradient-to-br shrink-0 flex items-center justify-center shadow-sm mgmt-icon"
                 :class="item.color">
                 <component :is="item.icon" class="w-4 h-4 text-white" />
               </div>
+
               <div class="flex-1 min-w-0">
-                <p class="text-sm font-semibold text-slate-700 dark:text-slate-200 leading-tight truncate">
+                <p class="text-xs font-bold text-slate-700 dark:text-slate-200 leading-tight truncate">
                   {{ item.label }}
                 </p>
-                <p class="text-[11px] text-slate-400 dark:text-slate-500 leading-tight">
+                <p class="text-[10px] text-slate-400 dark:text-slate-500 leading-tight truncate">
                   {{ item.sub }}
                 </p>
               </div>
+
               <ChevronRight
                 v-if="!isReorganizing"
-                class="w-4 h-4 text-slate-300 dark:text-slate-600 shrink-0 group-hover:text-slate-400 group-hover:translate-x-0.5 transition-all" />
+                class="w-3.5 h-3.5 text-slate-300 dark:text-slate-600 shrink-0 group-hover:text-teal-500 group-hover:translate-x-0.5 transition-all" />
             </div>
           </div>
-        </div>
+        </section>
 
       </div>
 
     </main>
+
+    <ReporteIncidente />
 
     <Footer fixed />
   </div>
@@ -556,7 +665,7 @@ const onDragEnd = () => {
   transition: transform 0.15s cubic-bezier(0.34, 1.56, 0.64, 1);
 }
 
-.mgmt-item:hover .mgmt-icon {
+.mgmt-card:hover .mgmt-icon {
   transform: scale(1.12) rotate(-5deg);
 }
 

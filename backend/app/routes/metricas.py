@@ -8,13 +8,13 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy import select, func, case
 
 from app.core.database import get_db
-from app.core.tz import iso_peru
+from app.core.tz import iso_peru, ahora_peru
 from app.core.escala_cneb import clasificar, nota_a_nivel
 from app.models.db_models import (
     ExamenLectura, ExamenMatematica,
     InstitucionEducativa, Ugel, AsignacionExamen,
     IntentoExamen, ProgresoEstudiante,
-    PreguntaExamen, RespuestaIntento,
+    PreguntaExamen, RespuestaIntento, Rol, Grado,
 )
 from app.models.estudiante import Estudiante
 from app.models.ubigeo import Provincia
@@ -559,6 +559,7 @@ async def metricas_academicas(
         if clave in ultimos:
             continue
         ultimos[clave] = {
+            "estudiante_id": est_id,
             "area": asig_area.get(asig_id),
             "puntaje": puntaje,
             "nota": nota,
@@ -617,7 +618,7 @@ async def metricas_academicas(
 
     return {
         "rol": rol.value,
-        "total_evaluados": len(filas),
+        "total_evaluados": len({f["estudiante_id"] for f in filas}),
         "promedios": {
             "general": _promedio_academico(filas),
             "comunicacion": _promedio_academico(
@@ -629,4 +630,700 @@ async def metricas_academicas(
         },
         "distribucion_niveles": {**distribucion, "total": sum(distribucion.values())},
         "dominio_desempenos": dominio,
+    }
+
+
+# ─── Panel de control: payload único y adaptado a cada rol ────────────────────
+
+_MESES_ES = ("Ene", "Feb", "Mar", "Abr", "May", "Jun",
+             "Jul", "Ago", "Set", "Oct", "Nov", "Dic")
+
+
+def _avance_pct(completados: int, total: int) -> int:
+    if not total:
+        return 0
+    return min(100, round((completados / total) * 100))
+
+
+def _estado_cobertura(pct: int) -> str:
+    if pct >= 75:
+        return "avanzado"
+    if pct >= 40:
+        return "en_proceso"
+    if pct > 0:
+        return "inicial"
+    return "sin_actividad"
+
+
+def _nombre_usuario(nombres, apellidos) -> str:
+    return " ".join(p for p in (nombres, apellidos) if p) or "Docente sin nombre"
+
+
+def _ultimos_meses(cantidad: int = 6) -> list[tuple[int, int]]:
+    ahora = ahora_peru()
+    meses: list[tuple[int, int]] = []
+    anio, mes = ahora.year, ahora.month
+    for _ in range(cantidad):
+        meses.append((anio, mes))
+        mes -= 1
+        if mes == 0:
+            mes = 12
+            anio -= 1
+    return list(reversed(meses))
+
+
+def _item_cobertura(
+    id_, nombre, *, detalle=None, instituciones=0, docentes=0, estudiantes=0,
+    examenes: int | None = None, asignaciones=0, completados=0,
+    participantes: int | None = None, nota_promedio: float | None = None,
+    area: str | None = None,
+) -> dict:
+    pct = _avance_pct(completados, asignaciones or participantes or 0)
+    return {
+        "id": id_,
+        "nombre": nombre or "Sin nombre",
+        "detalle": detalle,
+        "instituciones": int(instituciones or 0),
+        "docentes": int(docentes or 0),
+        "estudiantes": int(estudiantes or 0),
+        "examenes": examenes,
+        "asignaciones": int(asignaciones or 0),
+        "completados": int(completados or 0),
+        "participantes": participantes,
+        "nota_promedio": nota_promedio,
+        "area": area,
+        "avance_pct": pct,
+        "estado": _estado_cobertura(pct),
+    }
+
+
+@router.get("/panel")
+async def panel_metricas(
+    db: AsyncSession = Depends(get_db),
+    current_user: Usuario = Depends(require_modulo("metricas")),
+):
+    """Panel de control unificado, calculado y recortado según el rol.
+
+    Devuelve un único payload con el contexto del ámbito, los indicadores que
+    importan a ese rol, la evolución mensual, el estado de las evaluaciones y
+    la cobertura de las entidades que el usuario puede gestionar.
+    """
+    rol = RolCodigo(current_user.rol_codigo)
+    ugel_id = current_user.ugel_id
+    ie_id = current_user.institucion_educativa_id
+    docente_id = current_user.id
+
+    es_dre = rol in DRE_ROLES
+    es_ugel = rol == RolCodigo.RESPONSABLE_UGEL
+    es_ie = rol in {RolCodigo.DIRECTOR, RolCodigo.AUXILIAR}
+    es_docente = rol == RolCodigo.DOCENTE
+
+    ie_ids: list[int] | None = None
+    if es_ugel and ugel_id:
+        filas_ie = await db.execute(
+            select(InstitucionEducativa.id).where(
+                InstitucionEducativa.ugel_id == ugel_id,
+            )
+        )
+        ie_ids = [f[0] for f in filas_ie.all()]
+    elif es_ie and ie_id:
+        ie_ids = [ie_id]
+    elif es_docente and ie_id:
+        ie_ids = [ie_id]
+
+    # ── Contexto del ámbito ───────────────────────────────────────────────────
+    if es_dre:
+        alcance = {
+            "tipo": "dre",
+            "etiqueta": "Visión regional",
+            "nombre": "Dirección Regional de Educación Huánuco",
+            "contexto": "Consolidado de todas las UGEL e instituciones educativas",
+        }
+    elif es_ugel and ugel_id:
+        fila = (await db.execute(
+            select(Ugel.nombre, Provincia.nombre)
+            .select_from(Ugel)
+            .outerjoin(Provincia, Ugel.provincia_id == Provincia.id)
+            .where(Ugel.id == ugel_id)
+        )).first()
+        alcance = {
+            "tipo": "ugel",
+            "etiqueta": "Ámbito UGEL",
+            "nombre": fila[0] if fila else "UGEL sin asignar",
+            "contexto": f"Provincia de {fila[1]}" if fila and fila[1] else "Jurisdicción UGEL",
+        }
+    elif es_ie and ie_id:
+        fila = (await db.execute(
+            select(InstitucionEducativa.nombre, Ugel.nombre, Provincia.nombre)
+            .select_from(InstitucionEducativa)
+            .join(Ugel, InstitucionEducativa.ugel_id == Ugel.id)
+            .outerjoin(Provincia, Ugel.provincia_id == Provincia.id)
+            .where(InstitucionEducativa.id == ie_id)
+        )).first()
+        if fila:
+            contexto = " · ".join(p for p in (fila[1], fila[2]) if p) or "Institución educativa"
+            alcance = {
+                "tipo": "ie",
+                "etiqueta": "Mi institución",
+                "nombre": fila[0],
+                "contexto": contexto,
+            }
+        else:
+            alcance = {
+                "tipo": "ie",
+                "etiqueta": "Mi institución",
+                "nombre": "Institución educativa",
+                "contexto": "Sin datos organizacionales",
+            }
+    elif es_ugel:
+        alcance = {
+            "tipo": "ugel",
+            "etiqueta": "Ámbito UGEL",
+            "nombre": "UGEL sin asignar",
+            "contexto": "Tu cuenta aún no tiene una UGEL asignada",
+        }
+    elif es_ie:
+        alcance = {
+            "tipo": "ie",
+            "etiqueta": "Mi institución",
+            "nombre": "Institución sin asignar",
+            "contexto": "Tu cuenta aún no tiene una institución educativa asignada",
+        }
+    else:
+        nombre = _nombre_usuario(current_user.nombres, current_user.apellidos)
+        fila = None
+        if ie_id:
+            fila = (await db.execute(
+                select(InstitucionEducativa.nombre, Ugel.nombre, Provincia.nombre)
+                .select_from(InstitucionEducativa)
+                .join(Ugel, InstitucionEducativa.ugel_id == Ugel.id)
+                .outerjoin(Provincia, Ugel.provincia_id == Provincia.id)
+                .where(InstitucionEducativa.id == ie_id)
+            )).first()
+        contexto = " · ".join(p for p in ((fila[0] if fila else None), (fila[1] if fila else None)) if p)
+        alcance = {
+            "tipo": "docente",
+            "etiqueta": "Mi espacio de trabajo",
+            "nombre": nombre,
+            "contexto": contexto or "Docente sin institución asignada",
+        }
+
+    # ── Filtros de alcance ────────────────────────────────────────────────────
+    ie_scope = ie_ids if ie_ids is not None else []
+    ie_sentinel = ie_scope or [-1]
+
+    if es_dre:
+        lec_filter = True
+        mat_filter = True
+    elif es_docente:
+        lec_filter = ExamenLectura.docente_id == docente_id
+        mat_filter = ExamenMatematica.docente_id == docente_id
+    else:
+        lec_filter = ExamenLectura.docente_id.in_(
+            select(Usuario.id).where(Usuario.institucion_educativa_id.in_(ie_sentinel))
+        )
+        mat_filter = ExamenMatematica.docente_id.in_(
+            select(Usuario.id).where(Usuario.institucion_educativa_id.in_(ie_sentinel))
+        )
+
+    if es_dre:
+        asig_filter = None
+    elif es_docente:
+        asig_filter = AsignacionExamen.asignado_por_id == docente_id
+    else:
+        asig_filter = AsignacionExamen.institucion_educativa_id.in_(ie_sentinel)
+
+    # ── Conteos base ──────────────────────────────────────────────────────────
+    async def count_model(model, filt):
+        stmt = select(func.count()).select_from(model)
+        if filt is not None and filt is not True:
+            stmt = stmt.where(filt)
+        return (await db.execute(stmt)).scalar() or 0
+
+    total_lectura = await count_model(ExamenLectura, lec_filter)
+    total_matematica = await count_model(ExamenMatematica, mat_filter)
+
+    # Las asignaciones se agrupan en SQL para no traer una fila por entidad.
+    asig_group_stmt = (
+        select(AsignacionExamen.tipo_examen, func.count(AsignacionExamen.id))
+        .group_by(AsignacionExamen.tipo_examen)
+    )
+    if asig_filter is not None:
+        asig_group_stmt = asig_group_stmt.where(asig_filter)
+    asig_por_tipo = {
+        fila[0]: int(fila[1] or 0)
+        for fila in (await db.execute(asig_group_stmt)).all()
+    }
+    asig_lectura = asig_por_tipo.get("lectura", 0)
+    asig_matematica = asig_por_tipo.get("matematica", 0)
+    total_asignaciones = asig_lectura + asig_matematica
+
+    # Estado real de cada asignación (una asignación se cuenta una sola vez).
+    completadas = en_progreso = sin_iniciar = 0
+    if total_asignaciones:
+        asig_scope_subq = select(AsignacionExamen.id)
+        if asig_filter is not None:
+            asig_scope_subq = asig_scope_subq.where(asig_filter)
+
+        flags_subq = (
+            select(
+                IntentoExamen.asignacion_id.label("asignacion_id"),
+                func.max(case((IntentoExamen.estado == "completado", 1), else_=0)).label("completada"),
+                func.max(case((IntentoExamen.estado == "en_progreso", 1), else_=0)).label("en_progreso"),
+            )
+            .where(IntentoExamen.asignacion_id.in_(asig_scope_subq))
+            .group_by(IntentoExamen.asignacion_id)
+            .subquery()
+        )
+        fila_estado = (await db.execute(
+            select(
+                func.coalesce(func.sum(flags_subq.c.completada), 0),
+                func.coalesce(func.sum(case(
+                    ((flags_subq.c.completada == 0) & (flags_subq.c.en_progreso == 1), 1),
+                    else_=0,
+                )), 0),
+            ).select_from(flags_subq)
+        )).first()
+        if fila_estado:
+            completadas = int(fila_estado[0] or 0)
+            en_progreso = int(fila_estado[1] or 0)
+        sin_iniciar = max(0, total_asignaciones - completadas - en_progreso)
+
+    avance_pct = _avance_pct(completadas, total_asignaciones)
+
+    # ── Instituciones, UGEL y personas en el ámbito ──────────────────────────
+    if es_dre:
+        total_ugeles = (await db.execute(
+            select(func.count()).select_from(Ugel).where(Ugel.is_active == True)
+        )).scalar() or 0
+        total_instituciones = (await db.execute(
+            select(func.count()).select_from(InstitucionEducativa).where(
+                InstitucionEducativa.is_active == True
+            )
+        )).scalar() or 0
+    elif es_ugel:
+        total_ugeles = 1 if ugel_id else 0
+        total_instituciones = (await db.execute(
+            select(func.count()).select_from(InstitucionEducativa).where(
+                InstitucionEducativa.ugel_id == ugel_id,
+                InstitucionEducativa.is_active == True,
+            )
+        )).scalar() or 0
+    else:
+        total_ugeles = 0
+        total_instituciones = 1 if ie_id else 0
+
+    if es_docente:
+        total_docentes = 1
+    else:
+        doc_q = (
+            select(func.count(Usuario.id))
+            .select_from(Usuario)
+            .join(Rol, Rol.id == Usuario.rol_id)
+            .where(Rol.codigo == RolCodigo.DOCENTE.value, Usuario.is_active == True)
+        )
+        if es_ugel or es_ie:
+            doc_q = doc_q.where(Usuario.institucion_educativa_id.in_(ie_sentinel))
+        total_docentes = (await db.execute(doc_q)).scalar() or 0
+
+    if es_docente:
+        asig_docente_subq = select(AsignacionExamen.id).where(
+            AsignacionExamen.asignado_por_id == docente_id
+        )
+        total_estudiantes = (await db.execute(
+            select(func.count(func.distinct(IntentoExamen.estudiante_id))).where(
+                IntentoExamen.asignacion_id.in_(asig_docente_subq)
+            )
+        )).scalar() or 0
+    else:
+        est_q = select(func.count(Estudiante.id)).select_from(Estudiante).where(
+            Estudiante.is_active == True
+        )
+        if es_ugel or es_ie:
+            est_q = est_q.where(Estudiante.institucion_educativa_id.in_(ie_sentinel))
+        total_estudiantes = (await db.execute(est_q)).scalar() or 0
+
+    # ── Evolución mensual de exámenes generados ──────────────────────────────
+    meses = _ultimos_meses(6)
+    inicio = datetime(meses[0][0], meses[0][1], 1)
+    tendencia_map: dict[str, dict[str, int]] = {
+        f"{anio:04d}-{mes:02d}": {"lectura": 0, "matematica": 0}
+        for anio, mes in meses
+    }
+
+    def acumular(filas, area: str):
+        for (fecha,) in filas:
+            if not fecha:
+                continue
+            clave = f"{fecha.year:04d}-{fecha.month:02d}"
+            if clave in tendencia_map:
+                tendencia_map[clave][area] += 1
+
+    stmt_lec_fechas = select(ExamenLectura.fecha_creacion).where(
+        ExamenLectura.fecha_creacion >= inicio
+    )
+    if lec_filter is not True:
+        stmt_lec_fechas = stmt_lec_fechas.where(lec_filter)
+    acumular((await db.execute(stmt_lec_fechas)).all(), "lectura")
+
+    stmt_mat_fechas = select(ExamenMatematica.fecha_creacion).where(
+        ExamenMatematica.fecha_creacion >= inicio
+    )
+    if mat_filter is not True:
+        stmt_mat_fechas = stmt_mat_fechas.where(mat_filter)
+    acumular((await db.execute(stmt_mat_fechas)).all(), "matematica")
+
+    tendencia = []
+    for anio, mes in meses:
+        clave = f"{anio:04d}-{mes:02d}"
+        valores = tendencia_map[clave]
+        tendencia.append({
+            "periodo": clave,
+            "etiqueta": _MESES_ES[mes - 1],
+            "lectura": valores["lectura"],
+            "matematica": valores["matematica"],
+            "total": valores["lectura"] + valores["matematica"],
+        })
+
+    # ── Cobertura por entidad según el rol ────────────────────────────────────
+    cobertura_titulo = "Cobertura por UGEL"
+    cobertura_subtitulo = "Avance de las evaluaciones en cada unidad de gestión."
+    cobertura_items: list[dict] = []
+
+    if es_dre:
+        filas = (await db.execute(
+            select(
+                Ugel.id,
+                Ugel.nombre,
+                Provincia.nombre,
+                func.count(func.distinct(InstitucionEducativa.id)),
+                func.count(func.distinct(AsignacionExamen.id)),
+                func.count(func.distinct(IntentoExamen.asignacion_id)),
+            )
+            .select_from(Ugel)
+            .outerjoin(Provincia, Ugel.provincia_id == Provincia.id)
+            .outerjoin(
+                InstitucionEducativa,
+                (InstitucionEducativa.ugel_id == Ugel.id)
+                & (InstitucionEducativa.is_active == True),
+            )
+            .outerjoin(
+                AsignacionExamen,
+                AsignacionExamen.institucion_educativa_id == InstitucionEducativa.id,
+            )
+            .outerjoin(
+                IntentoExamen,
+                (IntentoExamen.asignacion_id == AsignacionExamen.id)
+                & (IntentoExamen.estado == "completado"),
+            )
+            .where(Ugel.is_active == True)
+            .group_by(Ugel.id, Ugel.nombre, Provincia.nombre)
+        )).all()
+
+        docentes_por_ugel = dict((await db.execute(
+            select(
+                InstitucionEducativa.ugel_id,
+                func.count(Usuario.id),
+            )
+            .select_from(Usuario)
+            .join(Rol, Rol.id == Usuario.rol_id)
+            .join(
+                InstitucionEducativa,
+                InstitucionEducativa.id == Usuario.institucion_educativa_id,
+            )
+            .where(
+                Rol.codigo == RolCodigo.DOCENTE.value,
+                Usuario.is_active == True,
+            )
+            .group_by(InstitucionEducativa.ugel_id)
+        )).all())
+        estudiantes_por_ugel = dict((await db.execute(
+            select(
+                InstitucionEducativa.ugel_id,
+                func.count(Estudiante.id),
+            )
+            .select_from(Estudiante)
+            .join(
+                InstitucionEducativa,
+                InstitucionEducativa.id == Estudiante.institucion_educativa_id,
+            )
+            .where(Estudiante.is_active == True)
+            .group_by(InstitucionEducativa.ugel_id)
+        )).all())
+
+        for id_, nombre, provincia, instituciones, asignaciones, completados in filas:
+            cobertura_items.append(_item_cobertura(
+                id_, nombre,
+                detalle=provincia,
+                instituciones=instituciones,
+                docentes=docentes_por_ugel.get(id_, 0),
+                estudiantes=estudiantes_por_ugel.get(id_, 0),
+                asignaciones=asignaciones,
+                completados=completados,
+            ))
+        cobertura_items.sort(key=lambda x: (-x["avance_pct"], -x["asignaciones"], x["nombre"]))
+
+    elif es_ugel and ugel_id:
+        cobertura_titulo = "Cobertura por institución"
+        cobertura_subtitulo = "Instituciones educativas de tu UGEL y su nivel de avance."
+        filas = (await db.execute(
+            select(
+                InstitucionEducativa.id,
+                InstitucionEducativa.nombre,
+                func.count(func.distinct(AsignacionExamen.id)),
+                func.count(func.distinct(IntentoExamen.asignacion_id)),
+            )
+            .select_from(InstitucionEducativa)
+            .outerjoin(
+                AsignacionExamen,
+                AsignacionExamen.institucion_educativa_id == InstitucionEducativa.id,
+            )
+            .outerjoin(
+                IntentoExamen,
+                (IntentoExamen.asignacion_id == AsignacionExamen.id)
+                & (IntentoExamen.estado == "completado"),
+            )
+            .where(
+                InstitucionEducativa.ugel_id == ugel_id,
+                InstitucionEducativa.is_active == True,
+            )
+            .group_by(InstitucionEducativa.id, InstitucionEducativa.nombre)
+        )).all()
+        ids_ie = [f[0] for f in filas]
+
+        docentes_por_ie = dict((await db.execute(
+            select(Usuario.institucion_educativa_id, func.count(Usuario.id))
+            .select_from(Usuario)
+            .join(Rol, Rol.id == Usuario.rol_id)
+            .where(
+                Usuario.institucion_educativa_id.in_(ids_ie or [-1]),
+                Rol.codigo == RolCodigo.DOCENTE.value,
+                Usuario.is_active == True,
+            )
+            .group_by(Usuario.institucion_educativa_id)
+        )).all())
+        estudiantes_por_ie = dict((await db.execute(
+            select(Estudiante.institucion_educativa_id, func.count(Estudiante.id))
+            .select_from(Estudiante)
+            .where(
+                Estudiante.institucion_educativa_id.in_(ids_ie or [-1]),
+                Estudiante.is_active == True,
+            )
+            .group_by(Estudiante.institucion_educativa_id)
+        )).all())
+
+        for id_, nombre, asignaciones, completados in filas:
+            cobertura_items.append(_item_cobertura(
+                id_, nombre,
+                docentes=docentes_por_ie.get(id_, 0),
+                estudiantes=estudiantes_por_ie.get(id_, 0),
+                asignaciones=asignaciones,
+                completados=completados,
+            ))
+        cobertura_items.sort(key=lambda x: (-x["avance_pct"], -x["asignaciones"], x["nombre"]))
+
+    elif es_ie and ie_id:
+        cobertura_titulo = "Actividad docente"
+        cobertura_subtitulo = "Evaluaciones generadas y avance de cada docente de tu institución."
+        docentes = (await db.execute(
+            select(Usuario.id, Usuario.nombres, Usuario.apellidos)
+            .select_from(Usuario)
+            .join(Rol, Rol.id == Usuario.rol_id)
+            .where(
+                Usuario.institucion_educativa_id == ie_id,
+                Rol.codigo == RolCodigo.DOCENTE.value,
+                Usuario.is_active == True,
+            )
+            .order_by(Usuario.apellidos, Usuario.nombres)
+        )).all()
+        ids_docentes = [f[0] for f in docentes]
+
+        lec_por_docente = dict((await db.execute(
+            select(ExamenLectura.docente_id, func.count(ExamenLectura.id))
+            .where(ExamenLectura.docente_id.in_(ids_docentes or [-1]))
+            .group_by(ExamenLectura.docente_id)
+        )).all())
+        mat_por_docente = dict((await db.execute(
+            select(ExamenMatematica.docente_id, func.count(ExamenMatematica.id))
+            .where(ExamenMatematica.docente_id.in_(ids_docentes or [-1]))
+            .group_by(ExamenMatematica.docente_id)
+        )).all())
+        actividad = {
+            f[0]: {"asignaciones": f[1], "completados": f[2], "estudiantes": f[3]}
+            for f in (await db.execute(
+                select(
+                    AsignacionExamen.asignado_por_id,
+                    func.count(func.distinct(AsignacionExamen.id)),
+                    func.count(func.distinct(case(
+                        (IntentoExamen.estado == "completado", IntentoExamen.asignacion_id),
+                    ))),
+                    func.count(func.distinct(IntentoExamen.estudiante_id)),
+                )
+                .select_from(AsignacionExamen)
+                .outerjoin(
+                    IntentoExamen,
+                    IntentoExamen.asignacion_id == AsignacionExamen.id,
+                )
+                .where(AsignacionExamen.asignado_por_id.in_(ids_docentes or [-1]))
+                .group_by(AsignacionExamen.asignado_por_id)
+            )).all()
+        }
+
+        for id_, nombres, apellidos in docentes:
+            act = actividad.get(id_, {})
+            examenes = lec_por_docente.get(id_, 0) + mat_por_docente.get(id_, 0)
+            cobertura_items.append(_item_cobertura(
+                id_, _nombre_usuario(nombres, apellidos),
+                detalle=None,
+                examenes=examenes,
+                estudiantes=act.get("estudiantes", 0),
+                asignaciones=act.get("asignaciones", 0),
+                completados=act.get("completados", 0),
+            ))
+        cobertura_items.sort(key=lambda x: (-(x["examenes"] or 0), -x["avance_pct"], x["nombre"]))
+
+    elif es_docente:
+        cobertura_titulo = "Avance por evaluación"
+        cobertura_subtitulo = "Participación y rendimiento en las evaluaciones que asignaste."
+        filas = (await db.execute(
+            select(
+                AsignacionExamen.id,
+                AsignacionExamen.tipo_examen,
+                AsignacionExamen.examen_id,
+                AsignacionExamen.grado_id,
+                AsignacionExamen.fecha_creacion,
+            )
+            .where(AsignacionExamen.asignado_por_id == docente_id)
+            .order_by(AsignacionExamen.fecha_creacion.desc())
+            .limit(24)
+        )).all()
+        ids_asig = [f[0] for f in filas]
+
+        lec_ids = [f[2] for f in filas if f[1] == "lectura"]
+        mat_ids = [f[2] for f in filas if f[1] == "matematica"]
+        titulos_lectura = dict((await db.execute(
+            select(ExamenLectura.id, ExamenLectura.titulo)
+            .where(ExamenLectura.id.in_(lec_ids or [-1]))
+        )).all())
+        titulos_matematica = dict((await db.execute(
+            select(ExamenMatematica.id, ExamenMatematica.titulo)
+            .where(ExamenMatematica.id.in_(mat_ids or [-1]))
+        )).all())
+        grado_ids = [f[3] for f in filas if f[3]]
+        grados = dict((await db.execute(
+            select(Grado.id, Grado.nombre).where(Grado.id.in_(grado_ids or [-1]))
+        )).all())
+
+        stats = {
+            f[0]: {
+                "participantes": int(f[1] or 0),
+                "completados": int(f[2] or 0),
+                "nota": round(float(f[3]), 1) if f[3] is not None else None,
+            }
+            for f in (await db.execute(
+                select(
+                    IntentoExamen.asignacion_id,
+                    func.count(func.distinct(IntentoExamen.estudiante_id)),
+                    func.count(func.distinct(case(
+                        (IntentoExamen.estado == "completado", IntentoExamen.estudiante_id),
+                    ))),
+                    func.avg(case(
+                        (IntentoExamen.estado == "completado", IntentoExamen.nota_vigesimal),
+                    )),
+                )
+                .where(IntentoExamen.asignacion_id.in_(ids_asig or [-1]))
+                .group_by(IntentoExamen.asignacion_id)
+            )).all()
+        }
+
+        for id_, tipo, examen_id, grado_id, _fecha in filas:
+            titulo = (
+                titulos_lectura.get(examen_id)
+                if tipo == "lectura"
+                else titulos_matematica.get(examen_id)
+            ) or f"Evaluación de {'comunicación' if tipo == 'lectura' else 'matemática'}"
+            stat = stats.get(id_, {})
+            completados_asig = stat.get("completados", 0)
+            participantes = stat.get("participantes", 0)
+            cobertura_items.append(_item_cobertura(
+                id_, titulo,
+                detalle=grados.get(grado_id) if grado_id else None,
+                area=tipo,
+                participantes=participantes,
+                asignaciones=participantes,
+                completados=completados_asig,
+                estudiantes=participantes,
+                nota_promedio=stat.get("nota"),
+            ))
+
+    # ── Exámenes recientes ────────────────────────────────────────────────────
+    limite_recientes = 6
+    stmt_lec = select(ExamenLectura)
+    if lec_filter is not True:
+        stmt_lec = stmt_lec.where(lec_filter)
+    stmt_lec = stmt_lec.order_by(ExamenLectura.fecha_creacion.desc()).limit(limite_recientes)
+
+    stmt_mat = select(ExamenMatematica)
+    if mat_filter is not True:
+        stmt_mat = stmt_mat.where(mat_filter)
+    stmt_mat = stmt_mat.order_by(ExamenMatematica.fecha_creacion.desc()).limit(limite_recientes)
+
+    recientes = [
+        {
+            "id": e.id,
+            "titulo": e.titulo or f"Examen {e.grado_nombre}",
+            "grado": e.grado_nombre or "—",
+            "area": "lectura",
+            "fecha": iso_peru(e.fecha_creacion),
+        }
+        for e in (await db.execute(stmt_lec)).scalars().all()
+    ] + [
+        {
+            "id": e.id,
+            "titulo": e.titulo or f"Examen {e.grado_nombre}",
+            "grado": e.grado_nombre or "—",
+            "area": "matematica",
+            "fecha": iso_peru(e.fecha_creacion),
+        }
+        for e in (await db.execute(stmt_mat)).scalars().all()
+    ]
+    recientes.sort(key=lambda x: x["fecha"] or "", reverse=True)
+
+    return {
+        "rol": rol.value,
+        "alcance": alcance,
+        "generado_en": iso_peru(ahora_peru()),
+        "resumen": {
+            "examenes": total_lectura + total_matematica,
+            "examenes_lectura": total_lectura,
+            "examenes_matematica": total_matematica,
+            "asignaciones": total_asignaciones,
+            "asignaciones_lectura": asig_lectura,
+            "asignaciones_matematica": asig_matematica,
+            "completados": completadas,
+            "en_progreso": en_progreso,
+            "sin_iniciar": sin_iniciar,
+            "avance_pct": avance_pct,
+            "estudiantes": total_estudiantes,
+            "docentes": total_docentes,
+            "instituciones": total_instituciones,
+            "ugeles": total_ugeles,
+        },
+        "estados": {
+            "completadas": completadas,
+            "en_progreso": en_progreso,
+            "sin_iniciar": sin_iniciar,
+            "total": total_asignaciones,
+        },
+        "tendencia": tendencia,
+        "cobertura": {
+            "titulo": cobertura_titulo,
+            "subtitulo": cobertura_subtitulo,
+            "items": cobertura_items,
+        },
+        "areas": {
+            "lectura": {"examenes": total_lectura, "asignaciones": asig_lectura},
+            "matematica": {"examenes": total_matematica, "asignaciones": asig_matematica},
+        },
+        "recientes": recientes[:6],
     }

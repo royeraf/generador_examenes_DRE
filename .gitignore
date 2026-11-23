@@ -28,3 +28,6 @@ diagrams/
 
 # Salidas generadas (contienen datos personales: DNI y credenciales)
 exports/
+
+# Adjuntos de reportes (archivos subidos por usuarios)
+backend/uploads/

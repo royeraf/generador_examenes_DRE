@@ -11,6 +11,7 @@ const AdminCurriculumView = () => import('../modules/admin/AdminCurriculumView.v
 const AdminUsuariosView = () => import('../modules/admin/AdminUsuariosView.vue')
 const MetricasView = () => import('../modules/metricas/MetricasView.vue')
 const MonitoreoView = () => import('../modules/monitoreo/MonitoreoView.vue')
+const ReportesView = () => import('../modules/reportes/ReportesView.vue')
 
 // Asignaciones (docente)
 const AsignacionesView = () => import('../modules/asignaciones/AsignacionesView.vue')
@@ -131,6 +132,11 @@ const routes: RouteRecordRaw[] = [
     path: '/admin/monitoreo',
     component: MonitoreoView,
     meta: { requiresAuth: true, requiredRoles: DRE_ROLES, requiredModulo: 'monitoreo' },
+  },
+  {
+    path: '/admin/reportes',
+    component: ReportesView,
+    meta: { requiresAuth: true, requiredRoles: DRE_ROLES },
   },
 
   // ── Gestión organizacional ──────────────────────────────────────────────────

@@ -22,6 +22,10 @@ function truncate(text: string, maxChars: number): string {
   return text.length <= maxChars ? text : `${text.slice(0, maxChars - 1).trimEnd()}…`
 }
 
+function asignacionesTexto(cantidad: number): string {
+  return `${cantidad} ${cantidad === 1 ? 'asignación' : 'asignaciones'}`
+}
+
 function render(animate = true) {
   const el = host.value
   if (!el) return
@@ -66,7 +70,7 @@ function render(animate = true) {
     .attr('transform', (_, i) => `translate(0, ${i * rowHeight})`)
 
   rows.append('title')
-    .text((d) => `${d.nombre}: ${d.completados} de ${d.asignaciones} asignaciones completadas (${d.avance_pct}%)`)
+    .text((d) => `${d.nombre}: ${d.completados} de ${asignacionesTexto(d.asignaciones)} completadas (${d.avance_pct}%)`)
 
   // Nombre
   rows.append('text')
@@ -106,7 +110,7 @@ function render(animate = true) {
     .attr('width', animate ? 0 : (d) => (width * d.avance_pct) / 100)
 
   bars.append('title')
-    .text((d) => `${d.completados} / ${d.asignaciones} asignaciones`)
+    .text((d) => `${d.completados} / ${asignacionesTexto(d.asignaciones)}`)
 
   // Detalle
   rows.append('text')
@@ -117,7 +121,7 @@ function render(animate = true) {
     .attr('font-weight', 600)
     .text((d) => {
       const ugel = d.ugel ? `${d.ugel} · ` : ''
-      return `${ugel}${d.completados} de ${d.asignaciones} asignaciones completadas`
+      return `${ugel}${d.completados} de ${asignacionesTexto(d.asignaciones)} completadas`
     })
 
   if (animate) {

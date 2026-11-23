@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import { ref, onMounted, watch } from 'vue';
-import { BarChart3, Download, Users, FileText } from 'lucide-vue-next';
+import { BarChart3, Users, FileText } from 'lucide-vue-next';
+import FileTypeIcon from '../../../shared/components/FileTypeIcon.vue';
 import * as d3 from 'd3';
 import BaseButton from '../../../shared/components/BaseButton.vue';
 import type { Stats, Estudiante } from '../../../shared/types';
@@ -134,7 +135,7 @@ watch(() => props.stats, () => {
             </div>
             <BaseButton class="hover:-translate-y-0.5" @click="emit('exportarExcel')">
                 <template #icon>
-                    <Download class="w-4 h-4" />
+                    <FileTypeIcon extension="xlsx" size="xs" />
                 </template>
                 Exportar Excel
             </BaseButton>

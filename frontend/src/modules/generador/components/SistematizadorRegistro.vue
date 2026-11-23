@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import { shallowRef } from 'vue';
-import { ClipboardList, UserPlus, Calculator, Users, Trophy, GraduationCap, Trash2, Download, Upload } from 'lucide-vue-next';
+import { ClipboardList, UserPlus, Calculator, Users, Trophy, GraduationCap, Trash2 } from 'lucide-vue-next';
+import FileTypeIcon from '../../../shared/components/FileTypeIcon.vue';
 import type { Estudiante, NivelConfig } from '../../../shared/types';
 import BaseButton from '../../../shared/components/BaseButton.vue';
 
@@ -56,14 +57,14 @@ const hasPreguntas = () => {
                 <BaseButton v-if="hasPreguntas()" variant="secondary" class="flex-1 sm:flex-none"
                     @click="emit('descargarPlantilla')">
                     <template #icon>
-                        <Download class="w-4 h-4" />
+                        <FileTypeIcon extension="xlsx" size="xs" />
                     </template>
                     <span class="whitespace-nowrap">Plantilla</span>
                 </BaseButton>
                 <BaseButton v-if="hasPreguntas()" variant="secondary" class="flex-1 sm:flex-none"
                     @click="fileInput?.click()">
                     <template #icon>
-                        <Upload class="w-4 h-4" />
+                        <FileTypeIcon extension="xlsx" size="xs" />
                     </template>
                     <span class="whitespace-nowrap">Importar</span>
                 </BaseButton>

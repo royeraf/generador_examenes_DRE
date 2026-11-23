@@ -15,11 +15,12 @@ import EduBackground from '../../shared/components/EduBackground.vue'
 import Footer from '../../shared/components/Footer.vue'
 import ComboBox from '../../shared/components/ComboBox.vue'
 import BaseButton from '../../shared/components/BaseButton.vue'
+import FileTypeIcon from '../../shared/components/FileTypeIcon.vue'
 import Swal from 'sweetalert2'
 import {
   Plus, Edit2, Search, X, Eye, EyeOff,
-  GraduationCap, AlertCircle, CheckCircle, Users, Download, FileSpreadsheet,
-  Filter, ChevronDown, ChevronLeft, ChevronRight, CalendarPlus, KeyRound, FileText
+  GraduationCap, AlertCircle, CheckCircle, Users, FileSpreadsheet,
+  Filter, ChevronDown, ChevronLeft, ChevronRight, CalendarPlus, KeyRound
 } from 'lucide-vue-next'
 
 // ── State ────────────────────────────────────────────────────────────────────
@@ -551,15 +552,15 @@ function nombreGrado(id: number | null) {
           </BaseButton>
           <div class="flex items-center gap-2 flex-1 lg:flex-none">
             <BaseButton variant="secondary" size="md" class="flex-1 lg:flex-none" @click="exportarExcel">
-              <template #icon><Download class="w-4 h-4 text-teal-500" /></template>
+              <template #icon><FileTypeIcon extension="xlsx" size="xs" /></template>
               Excel
             </BaseButton>
             <BaseButton variant="secondary" size="md" class="flex-1 lg:flex-none" @click="exportarPdf">
-              <template #icon><FileText class="w-4 h-4 text-rose-500" /></template>
+              <template #icon><FileTypeIcon extension="pdf" size="xs" /></template>
               PDF
             </BaseButton>
             <BaseButton variant="secondary" size="md" class="flex-1 lg:flex-none" @click="openImport">
-              <template #icon><FileSpreadsheet class="w-4 h-4 text-emerald-500" /></template>
+              <template #icon><FileTypeIcon extension="xlsx" size="xs" /></template>
               Importar
             </BaseButton>
             <BaseButton variant="secondary" size="md" class="flex-1 lg:flex-none" :disabled="activatingPendientes" :loading="activatingPendientes" @click="activarPendientes" title="Asignar contraseña a estudiantes importados que aún no la tienen">
@@ -895,7 +896,10 @@ function nombreGrado(id: number | null) {
                     <p class="text-xs font-bold text-slate-400 truncate">{{ selectedImportFileName || 'No seleccionado' }}</p>
                   </div>
                   <div class="flex gap-2">
-                    <BaseButton variant="secondary" size="sm" @click="descargarPlantillaNomina">Modelo</BaseButton>
+                    <BaseButton variant="secondary" size="sm" @click="descargarPlantillaNomina">
+                      <template #icon><FileTypeIcon extension="xlsx" size="xs" /></template>
+                      Modelo
+                    </BaseButton>
                     <BaseButton variant="primary" size="sm" @click="seleccionarArchivoNomina">Subir</BaseButton>
                   </div>
                 </div>

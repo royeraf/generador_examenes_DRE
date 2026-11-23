@@ -60,6 +60,12 @@ export interface EstadisticasMonitoreo {
   ultima_actualizacion: string
 }
 
+export interface ReporteSesiones {
+  items: SesionAcceso[]
+  total: number
+  truncado: boolean
+}
+
 export interface SesionesFiltros {
   page?: number
   size?: number

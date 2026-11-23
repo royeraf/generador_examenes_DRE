@@ -3,7 +3,7 @@ import { computed, ref } from 'vue';
 import {
     X, Clock, GraduationCap, FileText, Trash2,
     ClipboardCheck, BookOpen, HelpCircle, FileSearch, Lightbulb,
-    Check, LayoutGrid, Sparkles, Download,
+    Check, LayoutGrid, Sparkles,
     MessageSquare, CheckCircle2, XCircle, Maximize2
 } from 'lucide-vue-next';
 import type { ExamenHistoryEntry, FilaTablaRespuestas } from '../../../shared/types';
@@ -384,7 +384,7 @@ const cerrarModalLectura = () => {
                         </BaseButton>
                         <div class="flex gap-2">
                             <BaseButton variant="secondary" size="sm" :disabled="isLoading" :loading="downloadingWord" @click="emit('descargar-word')">
-                                <template #icon><Download class="w-3.5 h-3.5" /></template>
+                                <template #icon><FileTypeIcon extension="docx" size="xs" /></template>
                                 {{ downloadingWord ? 'Descargando...' : 'Word' }}
                             </BaseButton>
                             <BaseButton variant="primary" size="sm" @click="emit('close')">

@@ -56,6 +56,12 @@ class ResumenMonitoreo(BaseModel):
     ultima_actualizacion: datetime
 
 
+class ReporteSesiones(BaseModel):
+    items: List[SesionAccesoOut]
+    total: int
+    truncado: bool
+
+
 class EstadisticasMonitoreo(BaseModel):
     accesos_por_hora: List[PuntoSerie]
     accesos_por_dia: List[PuntoSerie]

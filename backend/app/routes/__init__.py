@@ -33,6 +33,7 @@ from app.routes.gestion_estudiantes import router as gestion_estudiantes_router
 from app.routes.monitoreo import router as monitoreo_router
 from app.routes.escala import router as escala_router
 from app.routes.realtime import router as realtime_router
+from app.routes.reportes import router as reportes_router
 
 
 def create_api_router() -> APIRouter:
@@ -170,6 +171,15 @@ def create_api_router() -> APIRouter:
         realtime_router,
         prefix="/realtime",
         tags=["Tiempo Real"]
+    )
+
+    # ==========================================================================
+    # MÓDULO: REPORTES E INCIDENTES
+    # ==========================================================================
+    api_router.include_router(
+        reportes_router,
+        prefix="/reportes",
+        tags=["Reportes e Incidentes"]
     )
 
     return api_router

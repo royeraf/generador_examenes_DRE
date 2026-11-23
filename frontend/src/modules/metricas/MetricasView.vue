@@ -1,6 +1,5 @@
 <script setup lang="ts">
-import { formatFecha } from '../../shared/utils/dateUtils'
-import { ref, onMounted, computed } from 'vue'
+import { computed, onMounted, ref, type Component } from 'vue'
 import { apiClient } from '../../shared/services/api'
 import Navbar from '../../shared/components/Navbar.vue'
 import Footer from '../../shared/components/Footer.vue'
@@ -9,74 +8,69 @@ import BaseButton from '../../shared/components/BaseButton.vue'
 import AvanceChart from './components/AvanceChart.vue'
 import EstudiantesTreemap from './components/EstudiantesTreemap.vue'
 import MapaProvincias from './components/MapaProvincias.vue'
-import type { AcademicoData, DistribucionData, DominioDesempeno, MetricaMapa } from './types'
+import KpiCard from './components/KpiCard.vue'
+import EstadoDonut from './components/EstadoDonut.vue'
+import TendenciaChart from './components/TendenciaChart.vue'
+import CoberturaGrid from './components/CoberturaGrid.vue'
+import type {
+  AcademicoData,
+  CoberturaItem,
+  DistribucionData,
+  DominioDesempeno,
+  MetricaMapa,
+  PanelData,
+} from './types'
 import {
-  Users, BookOpen, Calculator,
-  Clock, BarChart3, RefreshCw,
-  Building2, CheckCircle2, ClipboardList,
-  TrendingUp, Activity, Medal,
-  MapPin, GraduationCap, School, Map as MapIcon
+  Activity, AlertTriangle, BarChart3, BookOpen, Building2, Calculator,
+  CalendarDays, CheckCircle2, ClipboardList, Clock, Globe2, GraduationCap,
+  Layers, Map as MapIcon, MapPin, Medal, RefreshCw, School, Target, TrendingUp,
+  Trophy, UserRound, Users,
 } from 'lucide-vue-next'
 import { useTheme } from '../../shared/composables/useTheme'
 
-useTheme()
+const { isDark } = useTheme()
 
-interface Reciente {
-  id: number
-  titulo: string
-  grado: string
-  area: 'lectura' | 'matematica'
-  fecha: string | null
+function plural(cantidad: number, singular: string, pluralForm: string): string {
+  return `${cantidad} ${cantidad === 1 ? singular : pluralForm}`
 }
 
-interface ResumenData {
-  total_examenes_lectura: number
-  total_examenes_matematica: number
-  total_examenes: number
-  total_usuarios: number
-  total_ugeles: number
-  total_instituciones: number
-  total_asignaciones: number
-  total_completados: number
-  recientes: Reciente[]
-  rol: string
+type KpiTone = 'teal' | 'indigo' | 'amber' | 'emerald' | 'violet' | 'rose' | 'sky'
+
+interface KpiDef {
+  label: string
+  value: number | string
+  hint: string
+  icon: Component
+  tone: KpiTone
+  badge?: string
+  progress?: number
 }
 
-const resumen = ref<ResumenData | null>(null)
-const loading = ref(true)
-const error = ref('')
-
-const distribucion = ref<DistribucionData | null>(null)
-const loadingDist = ref(true)
-const errorDist = ref('')
+const panel = ref<PanelData | null>(null)
+const loadingPanel = ref(true)
+const errorPanel = ref('')
+const areaAcademica = ref<'comunicacion' | 'matematica'>('comunicacion')
 
 const academico = ref<AcademicoData | null>(null)
 const loadingAcademico = ref(true)
 const errorAcademico = ref('')
 
-async function fetchMetricas() {
-  loading.value = true
-  error.value = ''
-  try {
-    const res = await apiClient.get('/metricas/resumen')
-    resumen.value = res.data
-  } catch (e: any) {
-    error.value = e.response?.data?.detail ?? 'Error al cargar métricas'
-  } finally {
-    loading.value = false
-  }
-}
+const distribucion = ref<DistribucionData | null>(null)
+const loadingDist = ref(false)
+const errorDist = ref('')
 
-async function fetchDistribucion() {
-  loadingDist.value = true
-  errorDist.value = ''
+async function fetchPanel() {
+  loadingPanel.value = true
+  errorPanel.value = ''
   try {
-    const res = await apiClient.get('/metricas/distribucion')
-    distribucion.value = res.data
+    const res = await apiClient.get('/metricas/panel')
+    panel.value = res.data
+    if (res.data?.rol === 'especialista_dre_matematica') areaAcademica.value = 'matematica'
+    else if (res.data?.rol === 'especialista_dre_comunicacion') areaAcademica.value = 'comunicacion'
   } catch (e: any) {
-    errorDist.value = e.response?.data?.detail ?? 'Error al cargar la distribución territorial'
+    errorPanel.value = e.response?.data?.detail ?? 'No se pudo cargar el panel de métricas'
   } finally {
-    loadingDist.value = false
+    loadingPanel.value = false
   }
 }
 
@@ -87,82 +81,320 @@ async function fetchAcademico() {
     const res = await apiClient.get('/metricas/academico')
     academico.value = res.data
   } catch (e: any) {
-    errorAcademico.value = e.response?.data?.detail ?? 'Error al cargar el rendimiento académico'
+    errorAcademico.value = e.response?.data?.detail ?? 'No se pudo cargar el rendimiento académico'
   } finally {
     loadingAcademico.value = false
   }
 }
 
+async function fetchDistribucion() {
+  loadingDist.value = true
+  errorDist.value = ''
+  try {
+    const res = await apiClient.get('/metricas/distribucion')
+    distribucion.value = res.data
+  } catch (e: any) {
+    errorDist.value = e.response?.data?.detail ?? 'No se pudo cargar la distribución territorial'
+  } finally {
+    loadingDist.value = false
+  }
+}
+
+const puedeVerTerritorio = computed(() => {
+  const tipo = panel.value?.alcance.tipo
+  return tipo === 'dre' || tipo === 'ugel'
+})
+
+const cargando = computed(() => loadingPanel.value || loadingAcademico.value || loadingDist.value)
+
 async function refrescarTodo() {
-  await Promise.all([fetchMetricas(), fetchDistribucion(), fetchAcademico()])
+  await fetchPanel()
+  const tareas: Promise<void>[] = [fetchAcademico()]
+  if (puedeVerTerritorio.value) tareas.push(fetchDistribucion())
+  await Promise.all(tareas)
 }
 
 onMounted(refrescarTodo)
 
-const completadosPct = computed(() => {
-  if (!resumen.value || !resumen.value.total_asignaciones) return 0
-  return Math.min(100, Math.round((resumen.value.total_completados / resumen.value.total_asignaciones) * 100))
-})
+// ── Contexto y rol ───────────────────────────────────────────────────────────
+const etiquetasRol: Record<string, string> = {
+  especialista_dre_comunicacion: 'Especialista DRE · Comunicación',
+  especialista_dre_matematica: 'Especialista DRE · Matemática',
+  responsable_ugel: 'Responsable de UGEL',
+  director: 'Director de institución',
+  auxiliar: 'Auxiliar de institución',
+  docente: 'Docente',
+  estudiante: 'Estudiante',
+}
 
-const lecturaPct = computed(() => {
-  if (!resumen.value || !resumen.value.total_examenes) return 0
-  return Math.round((resumen.value.total_examenes_lectura / resumen.value.total_examenes) * 100)
-})
+const rolLabel = computed(() => etiquetasRol[panel.value?.rol ?? ''] ?? panel.value?.rol ?? 'Usuario')
 
-const matematicaPct = computed(() => {
-  if (!resumen.value || !resumen.value.total_examenes) return 0
-  return Math.round((resumen.value.total_examenes_matematica / resumen.value.total_examenes) * 100)
-})
-
-const rolLabel = computed(() => {
-  const labels: Record<string, string> = {
-    especialista_dre_comunicacion: 'Especialista DRE — Comunicación',
-    especialista_dre_matematica: 'Especialista DRE — Matemática',
-    responsable_ugel: 'Responsable UGEL',
-    director: 'Director',
-    auxiliar: 'Auxiliar',
-    docente: 'Docente',
+const especialidadArea = computed<{ key: 'comunicacion' | 'matematica'; label: string; icon: Component } | null>(() => {
+  if (panel.value?.rol === 'especialista_dre_comunicacion') {
+    return { key: 'comunicacion', label: 'Comunicación', icon: BookOpen }
   }
-  return labels[resumen.value?.rol ?? ''] ?? resumen.value?.rol ?? ''
+  if (panel.value?.rol === 'especialista_dre_matematica') {
+    return { key: 'matematica', label: 'Matemática', icon: Calculator }
+  }
+  return null
 })
 
-// ── Distribución territorial ──────────────────────────────────────────────────
-const esDre = computed(() => (distribucion.value?.rol ?? '').startsWith('especialista_dre'))
+const heroGradients: Record<string, string> = {
+  dre: 'from-indigo-600 via-violet-600 to-purple-700',
+  ugel: 'from-teal-600 via-cyan-600 to-sky-700',
+  ie: 'from-violet-600 via-indigo-600 to-blue-700',
+  docente: 'from-teal-600 via-emerald-600 to-indigo-700',
+}
 
-const avanceItems = computed(() => {
-  if (!distribucion.value) return []
-  return esDre.value
-    ? distribucion.value.avance_por_ugel
-    : distribucion.value.avance_por_institucion
+const heroGradient = computed(() => heroGradients[panel.value?.alcance.tipo ?? 'docente'] ?? heroGradients.docente!)
+
+const heroIcon = computed<Component>(() => {
+  switch (panel.value?.alcance.tipo) {
+    case 'dre': return Globe2
+    case 'ugel': return MapPin
+    case 'ie': return Building2
+    default: return UserRound
+  }
 })
 
-const avanceTitulo = computed(() => (
-  esDre.value ? 'Avance SIEVA por UGEL' : 'Avance SIEVA por Institución'
-))
-
-const avanceSubtitulo = computed(() => (
-  esDre.value
-    ? 'Asignaciones con al menos un intento completado en cada UGEL.'
-    : 'Asignaciones con al menos un intento completado en cada institución.'
-))
-
-const avanceGlobalPct = computed(() => {
-  const totales = distribucion.value?.totales
-  if (!totales || totales.asignaciones === 0) return 0
-  return Math.min(100, Math.round((totales.completados / totales.asignaciones) * 100))
+const coberturaIcon = computed<Component>(() => {
+  switch (panel.value?.alcance.tipo) {
+    case 'dre': return MapPin
+    case 'ugel': return Building2
+    case 'ie': return Users
+    default: return ClipboardList
+  }
 })
 
-const institucionesConEstudiantes = computed(() => distribucion.value?.totales.instituciones ?? 0)
+const horaActualizacion = computed(() => {
+  const iso = panel.value?.generado_en
+  if (!iso) return '—'
+  return new Date(iso).toLocaleTimeString('es-PE', {
+    timeZone: 'America/Lima',
+    hour: '2-digit',
+    minute: '2-digit',
+  })
+})
 
-// ── Rendimiento académico ─────────────────────────────────────────────────────
-const areaAcademica = ref<'comunicacion' | 'matematica'>('comunicacion')
+// ── Indicadores por rol ──────────────────────────────────────────────────────
+const kpis = computed<KpiDef[]>(() => {
+  const data = panel.value
+  if (!data) return []
+  const r = data.resumen
 
+  if (data.alcance.tipo === 'dre') {
+    return [
+      {
+        label: 'UGEL monitoreadas', value: r.ugeles,
+        hint: plural(r.instituciones, 'institución educativa', 'instituciones educativas'),
+        icon: MapPin, tone: 'teal', badge: 'Red',
+      },
+      {
+        label: 'Instituciones', value: r.instituciones,
+        hint: `${plural(r.docentes, 'docente', 'docentes')} en el sistema`,
+        icon: Building2, tone: 'indigo', badge: 'Cobertura',
+      },
+      {
+        label: 'Estudiantes', value: r.estudiantes,
+        hint: plural(r.examenes, 'evaluación generada', 'evaluaciones generadas'),
+        icon: GraduationCap, tone: 'violet', badge: 'Comunidad',
+      },
+      {
+        label: 'Avance del sistema', value: `${r.avance_pct}%`,
+        hint: `${r.completados} de ${plural(r.asignaciones, 'evaluación', 'evaluaciones')} completadas`,
+        icon: Target, tone: 'emerald', badge: 'Progreso', progress: r.avance_pct,
+      },
+    ]
+  }
+
+  if (data.alcance.tipo === 'ugel') {
+    return [
+      {
+        label: 'Instituciones', value: r.instituciones,
+        hint: `${plural(r.docentes, 'docente', 'docentes')} en tu UGEL`,
+        icon: Building2, tone: 'teal', badge: 'Red',
+      },
+      {
+        label: 'Docentes', value: r.docentes,
+        hint: plural(r.examenes, 'evaluación generada', 'evaluaciones generadas'),
+        icon: Users, tone: 'indigo', badge: 'Equipo',
+      },
+      {
+        label: 'Estudiantes', value: r.estudiantes,
+        hint: plural(r.asignaciones, 'evaluación asignada', 'evaluaciones asignadas'),
+        icon: GraduationCap, tone: 'violet', badge: 'Matrícula',
+      },
+      {
+        label: 'Avance', value: `${r.avance_pct}%`,
+        hint: `${r.completados} de ${plural(r.asignaciones, 'evaluación', 'evaluaciones')} completadas`,
+        icon: Target, tone: 'emerald', badge: 'Progreso', progress: r.avance_pct,
+      },
+    ]
+  }
+
+  if (data.alcance.tipo === 'ie') {
+    return [
+      {
+        label: 'Docentes', value: r.docentes,
+        hint: plural(r.examenes, 'evaluación generada', 'evaluaciones generadas'),
+        icon: Users, tone: 'teal', badge: 'Equipo',
+      },
+      {
+        label: 'Estudiantes', value: r.estudiantes,
+        hint: plural(r.asignaciones, 'evaluación asignada', 'evaluaciones asignadas'),
+        icon: GraduationCap, tone: 'indigo', badge: 'Matrícula',
+      },
+      {
+        label: 'Evaluaciones', value: r.asignaciones,
+        hint: `${r.completados} completadas · ${r.en_progreso} en curso`,
+        icon: ClipboardList, tone: 'violet', badge: 'Actividad',
+      },
+      {
+        label: 'Avance institucional', value: `${r.avance_pct}%`,
+        hint: plural(r.sin_iniciar, 'evaluación pendiente', 'evaluaciones pendientes'),
+        icon: Target, tone: 'emerald', badge: 'Progreso', progress: r.avance_pct,
+      },
+    ]
+  }
+
+  return [
+    {
+      label: 'Exámenes generados', value: r.examenes,
+      hint: `${r.examenes_lectura} comunicación · ${r.examenes_matematica} matemática`,
+      icon: BarChart3, tone: 'teal', badge: 'Producción',
+    },
+    {
+      label: 'Evaluaciones asignadas', value: r.asignaciones,
+      hint: `${r.completados} completadas por tus estudiantes`,
+      icon: ClipboardList, tone: 'indigo', badge: 'Gestión',
+    },
+    {
+      label: 'Estudiantes evaluados', value: r.estudiantes,
+      hint: plural(r.en_progreso, 'evaluación en curso', 'evaluaciones en curso'),
+      icon: GraduationCap, tone: 'violet', badge: 'Impacto',
+    },
+    {
+      label: 'Avance de tus evaluaciones', value: `${r.avance_pct}%`,
+      hint: plural(r.sin_iniciar, 'evaluación pendiente', 'evaluaciones pendientes'),
+      icon: Target, tone: 'emerald', badge: 'Progreso', progress: r.avance_pct,
+    },
+  ]
+})
+
+// ── Composición por área y estado ────────────────────────────────────────────
+const areaTotal = computed(() => {
+  const areas = panel.value?.areas
+  if (!areas) return 0
+  return areas.lectura.examenes + areas.matematica.examenes
+})
+
+const areaSegments = computed(() => {
+  const areas = panel.value?.areas
+  if (!areas) return []
+  const total = areaTotal.value
+  const segmentos = [
+    {
+      key: 'lectura', label: 'Comunicación', color: '#2dd4bf',
+      value: areas.lectura.examenes,
+      pct: total ? Math.round((areas.lectura.examenes / total) * 100) : 0,
+    },
+    {
+      key: 'matematica', label: 'Matemática', color: '#818cf8',
+      value: areas.matematica.examenes,
+      pct: total ? Math.round((areas.matematica.examenes / total) * 100) : 0,
+    },
+  ]
+  return especialidadArea.value?.key === 'matematica' ? segmentos.reverse() : segmentos
+})
+
+const estadoSegments = computed(() => {
+  const estados = panel.value?.estados
+  if (!estados) return []
+  const total = estados.total
+  const base = [
+    { key: 'completadas', label: 'Completadas', value: estados.completadas, color: '#10b981' },
+    { key: 'en_progreso', label: 'En progreso', value: estados.en_progreso, color: '#f59e0b' },
+    { key: 'sin_iniciar', label: 'Pendientes', value: estados.sin_iniciar, color: isDark.value ? '#475569' : '#cbd5e1' },
+  ]
+  return base.map((segment) => ({
+    ...segment,
+    pct: total ? Math.round((segment.value / total) * 100) : 0,
+  }))
+})
+
+const totalTendencia = computed(() =>
+  panel.value?.tendencia.reduce((acc, punto) => acc + punto.total, 0) ?? 0,
+)
+
+// ── Cobertura ────────────────────────────────────────────────────────────────
+const coberturaModo = computed<'territorio' | 'docente' | 'evaluacion'>(() => {
+  const tipo = panel.value?.alcance.tipo
+  if (tipo === 'ie') return 'docente'
+  if (tipo === 'docente') return 'evaluacion'
+  return 'territorio'
+})
+
+const coberturaItems = computed<CoberturaItem[]>(() => panel.value?.cobertura.items ?? [])
+
+function tieneActividad(item: CoberturaItem): boolean {
+  return item.asignaciones > 0
+    || (item.examenes ?? 0) > 0
+    || (item.participantes ?? 0) > 0
+}
+
+const coberturaConActividad = computed(() =>
+  coberturaItems.value.filter(tieneActividad).length,
+)
+
+const coberturaSinActividad = computed(() =>
+  coberturaItems.value.length - coberturaConActividad.value,
+)
+
+const mejorCobertura = computed(() => {
+  const conDatos = coberturaItems.value.filter((item) => item.asignaciones > 0 && item.avance_pct > 0)
+  if (!conDatos.length) return null
+  return conDatos.reduce((best, item) => (item.avance_pct > best.avance_pct ? item : best))
+})
+
+const entidadLabel = computed(() => {
+  switch (panel.value?.alcance.tipo) {
+    case 'dre': return 'UGEL'
+    case 'ugel': return 'instituciones'
+    case 'ie': return 'docentes'
+    default: return 'evaluaciones'
+  }
+})
+
+const entidadLabelSingular = computed(() => {
+  switch (panel.value?.alcance.tipo) {
+    case 'dre': return 'UGEL'
+    case 'ugel': return 'institución'
+    case 'ie': return 'docente'
+    default: return 'evaluación'
+  }
+})
+
+const entidadTexto = computed(() =>
+  plural(coberturaItems.value.length, entidadLabelSingular.value, entidadLabel.value),
+)
+
+const insightHero = computed(() => {
+  const data = panel.value
+  if (!data) return ''
+  if (data.alcance.tipo === 'docente') {
+    return plural(totalTendencia.value, 'examen generado', 'exámenes generados') + ' en los últimos 6 meses'
+  }
+  return `${coberturaConActividad.value} de ${entidadTexto.value} con actividad registrada`
+})
+
+// ── Rendimiento académico ────────────────────────────────────────────────────
 const promediosAcademicos = computed(() => {
   if (!academico.value) return []
-  return [
-    { key: 'comunicacion', label: 'Comunicación', ...academico.value.promedios.comunicacion },
-    { key: 'matematica', label: 'Matemática', ...academico.value.promedios.matematica },
+  const lista = [
+    { key: 'comunicacion', label: 'Comunicación', icon: BookOpen, ...academico.value.promedios.comunicacion },
+    { key: 'matematica', label: 'Matemática', icon: Calculator, ...academico.value.promedios.matematica },
   ]
+  return especialidadArea.value?.key === 'matematica' ? lista.reverse() : lista
 })
 
 const nivelesAcademicos = computed(() => {
@@ -170,11 +402,11 @@ const nivelesAcademicos = computed(() => {
   if (!d) return []
   const total = d.total || 0
   return [
-    { key: 'satisfactorio', label: 'Satisfactorio', count: d.satisfactorio, color: 'from-emerald-400 to-teal-500' },
-    { key: 'proceso', label: 'En proceso', count: d.proceso, color: 'from-amber-400 to-orange-500' },
-    { key: 'inicio', label: 'En inicio', count: d.inicio, color: 'from-rose-400 to-red-500' },
-    { key: 'pre_inicio', label: 'Pre inicio', count: d.pre_inicio, color: 'from-slate-400 to-slate-500' },
-  ].map((n) => ({ ...n, pct: total ? Math.round((n.count / total) * 100) : 0 }))
+    { key: 'satisfactorio', label: 'Satisfactorio', count: d.satisfactorio, bar: 'from-emerald-400 to-teal-500', dot: 'bg-emerald-500' },
+    { key: 'proceso', label: 'En proceso', count: d.proceso, bar: 'from-amber-400 to-orange-500', dot: 'bg-amber-500' },
+    { key: 'inicio', label: 'En inicio', count: d.inicio, bar: 'from-orange-400 to-rose-500', dot: 'bg-orange-500' },
+    { key: 'pre_inicio', label: 'Pre inicio', count: d.pre_inicio, bar: 'from-rose-400 to-red-500', dot: 'bg-rose-500' },
+  ].map((nivel) => ({ ...nivel, pct: total ? Math.round((nivel.count / total) * 100) : 0 }))
 })
 
 const dominioSeleccionado = computed<DominioDesempeno[]>(() => {
@@ -193,13 +425,14 @@ function nivelAcademicoLabel(nivel: string | null): string {
 }
 
 function colorNivelAcademico(nivel: string | null): string {
+  if (!nivel) return 'text-slate-400 dark:text-slate-500'
   if (nivel === 'AD') return 'text-emerald-500'
   if (nivel === 'A') return 'text-teal-500'
   if (nivel === 'B') return 'text-amber-500'
   return 'text-rose-500'
 }
 
-// ── Vista mapa por provincia ──────────────────────────────────────────────────
+// ── Explorador territorial ───────────────────────────────────────────────────
 type VistaDistribucion = 'graficos' | 'mapa'
 
 const vistaDistribucion = ref<VistaDistribucion>('graficos')
@@ -213,6 +446,33 @@ function normalizarProvincia(texto: string): string {
     .trim()
     .toLowerCase()
 }
+
+const esDre = computed(() => (distribucion.value?.rol ?? '').startsWith('especialista_dre'))
+
+const avanceItems = computed(() => {
+  if (!distribucion.value) return []
+  return esDre.value
+    ? distribucion.value.avance_por_ugel
+    : distribucion.value.avance_por_institucion
+})
+
+const avanceTitulo = computed(() => (
+  esDre.value ? 'Avance por UGEL' : 'Avance por institución'
+))
+
+const avanceSubtitulo = computed(() => (
+  esDre.value
+    ? 'Evaluaciones con al menos un intento completado en cada UGEL.'
+    : 'Evaluaciones con al menos un intento completado en cada institución.'
+))
+
+const avanceGlobalPct = computed(() => {
+  const totales = distribucion.value?.totales
+  if (!totales || totales.asignaciones === 0) return 0
+  return Math.min(100, Math.round((totales.completados / totales.asignaciones) * 100))
+})
+
+const institucionesConEstudiantes = computed(() => distribucion.value?.totales.instituciones ?? 0)
 
 const provinciasConDatos = computed(() => {
   if (!distribucion.value) return []
@@ -293,8 +553,6 @@ const detalleProvincia = computed(() => {
   const completados = ugeles.reduce((acc, item) => acc + item.completados, 0)
   const estudiantes = instituciones.reduce((acc, item) => acc + item.estudiantes, 0)
 
-  // El registro "Sin UGEL asignada" es un contenedor heredado; no debe
-  // contarse como una UGEL adicional en el resumen de la provincia.
   const ugelesReales = ugeles.filter((item) => !item.nombre.toLowerCase().startsWith('sin ugel'))
 
   return {
@@ -327,179 +585,339 @@ const mapaSubtitulo = computed(() => (
 <template>
   <div class="min-h-screen flex flex-col bg-slate-50 dark:bg-[#0f111a] transition-colors font-sans">
     <EduBackground />
-    <Navbar title="Dashboard de Métricas" subtitle="Analítica y estadísticas en tiempo real" :show-home="true" />
+    <Navbar title="Dashboard de Métricas" subtitle="Analítica institucional adaptada a tu rol" :show-home="true" />
 
-    <main class="flex-1 w-full max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-6 md:py-10 space-y-8 md:space-y-12 relative z-10">
-      
-      <!-- Top Actions & Welcome -->
-      <div class="flex flex-col md:flex-row md:items-end justify-between gap-6">
-        <div class="space-y-1">
-          <div class="flex items-center gap-2 text-indigo-600 dark:text-indigo-400 font-bold text-sm tracking-wider uppercase">
-            <TrendingUp class="w-4 h-4" />
-            <span>Métricas en tiempo real</span>
-          </div>
-          <h2 class="text-3xl md:text-4xl font-black text-slate-800 dark:text-white tracking-tight">
-            Dashboard Global
-          </h2>
-          <p class="text-slate-500 dark:text-slate-400 text-sm md:text-base max-w-2xl">
-            Estadísticas consolidadas para el rol <span class="text-indigo-600 dark:text-indigo-400 font-bold border-b-2 border-indigo-500/20">{{ rolLabel }}</span>.
-          </p>
+    <main class="flex-1 w-full max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-5 md:py-8 space-y-5 md:space-y-8 relative z-10">
+
+      <!-- Barra de contexto y actualización -->
+      <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+        <div class="flex items-center gap-2 text-[11px] font-black uppercase tracking-widest text-slate-400 dark:text-slate-500">
+          <Activity class="w-4 h-4 text-indigo-500" />
+          Panel de control
+          <span class="w-1 h-1 rounded-full bg-slate-300 dark:bg-slate-700"></span>
+          {{ rolLabel }}
         </div>
-        <BaseButton type="button" variant="primary" size="md" class="group" :disabled="loading || loadingDist || loadingAcademico" @click="refrescarTodo">
-          <template #icon>
-            <RefreshCw class="w-4 h-4 group-hover:rotate-180 transition-transform duration-500" :class="{'animate-spin': loading || loadingDist || loadingAcademico}" />
-          </template>
-          Actualizar Datos
-        </BaseButton>
-      </div>
-
-      <!-- Error state -->
-      <Transition enter-active-class="transition duration-300 ease-out" enter-from-class="transform -translate-y-4 opacity-0" enter-to-class="transform translate-y-0 opacity-100">
-        <div v-if="error" class="bg-red-50 dark:bg-red-500/10 border border-red-200 dark:border-red-500/30 rounded-2xl p-5 text-red-600 dark:text-red-400 text-sm flex items-center justify-between shadow-lg">
-          <span class="flex items-center gap-3 font-medium">
-            <div class="w-2 h-2 rounded-full bg-red-500 animate-pulse"></div> 
-            {{ error }}
+        <div class="flex items-center gap-2">
+          <span class="hidden sm:inline-flex items-center gap-1.5 text-[11px] font-bold text-slate-400 dark:text-slate-500">
+            <Clock class="w-3.5 h-3.5" />
+            Actualizado {{ horaActualizacion }}
           </span>
-          <button @click="fetchMetricas" class="px-4 py-1.5 bg-red-100 dark:bg-red-500/20 rounded-xl font-bold hover:bg-red-200 dark:hover:bg-red-500/30 transition-colors cursor-pointer">
-            Reintentar
-          </button>
+          <BaseButton type="button" size="sm" :disabled="cargando" @click="refrescarTodo">
+            <template #icon>
+              <RefreshCw class="w-3.5 h-3.5" :class="{ 'animate-spin': cargando }" />
+            </template>
+            Actualizar
+          </BaseButton>
         </div>
-      </Transition>
-
-      <!-- Loading state -->
-      <div v-if="loading && !resumen" class="flex flex-col items-center justify-center py-24 md:py-32">
-        <div class="relative w-20 h-20">
-          <div class="absolute inset-0 rounded-full border-4 border-slate-300 dark:border-slate-800"></div>
-          <div class="absolute inset-0 rounded-full border-4 border-indigo-500 border-t-transparent animate-spin"></div>
-          <div class="absolute inset-4 rounded-full border-4 border-teal-400 border-b-transparent animate-spin-reverse"></div>
-        </div>
-        <p class="text-slate-500 dark:text-slate-400 font-bold mt-6 tracking-widest uppercase text-xs">Analizando Datos...</p>
       </div>
 
-      <template v-if="resumen">
-        
-        <!-- KPI Grid: Dynamic and Interactive -->
-        <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4 md:gap-6">
-          
-          <!-- Exámenes Totales -->
-          <div class="bg-white dark:bg-slate-900 border border-slate-300/60 dark:border-slate-800 rounded-2xl p-6 shadow-sm hover:shadow-xl hover:shadow-indigo-500/10 transition-all duration-300 group overflow-hidden relative cursor-pointer">
-            <div class="absolute -right-10 -top-10 w-32 h-32 bg-indigo-500/10 rounded-full blur-3xl group-hover:scale-150 transition-transform duration-700"></div>
-            <div class="flex justify-between items-start mb-6">
-              <div class="w-14 h-14 rounded-2xl bg-indigo-50 dark:bg-indigo-500/10 flex items-center justify-center text-indigo-600 dark:text-indigo-400 transform group-hover:rotate-12 transition-transform">
-                <BarChart3 class="w-7 h-7" />
+      <!-- Error principal -->
+      <div v-if="errorPanel" class="rounded-2xl border border-red-200 dark:border-red-500/30 bg-red-50 dark:bg-red-500/10 p-5 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+        <span class="flex items-center gap-3 text-sm font-bold text-red-600 dark:text-red-400">
+          <AlertTriangle class="w-5 h-5 shrink-0" />
+          {{ errorPanel }}
+        </span>
+        <button type="button" class="px-4 py-2 rounded-xl bg-red-100 dark:bg-red-500/20 text-red-700 dark:text-red-300 text-xs font-bold hover:bg-red-200 dark:hover:bg-red-500/30 transition-colors cursor-pointer" @click="refrescarTodo">
+          Reintentar
+        </button>
+      </div>
+
+      <!-- Carga inicial -->
+      <div v-if="loadingPanel && !panel" class="space-y-5">
+        <div class="h-64 rounded-2xl bg-white dark:bg-slate-900 border border-slate-300/60 dark:border-slate-800 animate-pulse"></div>
+        <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
+          <div v-for="n in 4" :key="n" class="h-36 rounded-2xl bg-white dark:bg-slate-900 border border-slate-300/60 dark:border-slate-800 animate-pulse"></div>
+        </div>
+        <div class="grid grid-cols-1 lg:grid-cols-12 gap-5">
+          <div class="lg:col-span-7 h-72 rounded-2xl bg-white dark:bg-slate-900 border border-slate-300/60 dark:border-slate-800 animate-pulse"></div>
+          <div class="lg:col-span-5 h-72 rounded-2xl bg-white dark:bg-slate-900 border border-slate-300/60 dark:border-slate-800 animate-pulse"></div>
+        </div>
+      </div>
+
+      <template v-if="panel">
+        <!-- ── Hero de contexto ─────────────────────────────────────────────── -->
+        <section class="relative overflow-hidden rounded-2xl bg-gradient-to-br shadow-xl shadow-indigo-500/10" :class="heroGradient">
+          <div class="absolute inset-0 opacity-[0.12] bg-[radial-gradient(circle,white_1px,transparent_1px)] bg-[length:22px_22px]"></div>
+          <div class="absolute -top-28 -right-20 w-72 h-72 bg-white/10 rounded-full blur-3xl"></div>
+          <div class="absolute -bottom-32 -left-16 w-72 h-72 bg-slate-900/20 rounded-full blur-3xl"></div>
+
+          <div class="relative p-5 sm:p-7 lg:p-8 grid grid-cols-1 lg:grid-cols-[1fr_340px] gap-6 lg:gap-10 items-center">
+            <div class="min-w-0">
+              <span class="inline-flex items-center gap-2 rounded-full bg-white/15 border border-white/20 px-3 py-1 text-[10px] font-black uppercase tracking-widest text-white/90">
+                <component :is="heroIcon" class="w-3.5 h-3.5" />
+                {{ panel.alcance.etiqueta }}
+              </span>
+              <h2 class="mt-4 text-2xl sm:text-3xl lg:text-4xl font-black text-white tracking-tight leading-tight">
+                {{ panel.alcance.nombre }}
+              </h2>
+              <p class="mt-2 text-sm font-semibold text-white/75 max-w-xl">{{ panel.alcance.contexto }}</p>
+
+              <div class="mt-4 flex flex-wrap items-center gap-2">
+                <span class="inline-flex items-center gap-1.5 rounded-full bg-white/10 border border-white/15 px-2.5 py-1 text-[10px] font-bold text-white/80">
+                  <component :is="heroIcon" class="w-3 h-3" />
+                  {{ rolLabel }}
+                </span>
+                <span v-if="especialidadArea" class="inline-flex items-center gap-1.5 rounded-full bg-white/10 border border-white/15 px-2.5 py-1 text-[10px] font-bold text-white/80">
+                  <component :is="especialidadArea.icon" class="w-3 h-3" />
+                  Énfasis {{ especialidadArea.label }}
+                </span>
+                <span class="inline-flex items-center gap-1.5 rounded-full bg-white/10 border border-white/15 px-2.5 py-1 text-[10px] font-bold text-white/80">
+                  <CalendarDays class="w-3 h-3" />
+                  Últimos 6 meses
+                </span>
+                <span class="inline-flex items-center gap-1.5 rounded-full bg-white/10 border border-white/15 px-2.5 py-1 text-[10px] font-bold text-white/80">
+                  <ClipboardList class="w-3 h-3" />
+                  {{ plural(panel.resumen.asignaciones, 'evaluación', 'evaluaciones') }}
+                </span>
               </div>
-              <div class="flex flex-col items-end">
-                <span class="text-[10px] font-black text-slate-400 uppercase tracking-wider">Histórico</span>
-                <span class="text-xs font-bold text-emerald-500 flex items-center gap-1">
-                  <TrendingUp class="w-3 h-3" /> +12%
+
+              <p class="mt-5 flex items-center gap-2 text-[11px] font-bold text-white/80">
+                <Trophy class="w-3.5 h-3.5 text-amber-300 shrink-0" />
+                {{ insightHero }}
+              </p>
+            </div>
+
+            <div class="rounded-2xl bg-white/10 border border-white/15 backdrop-blur-sm p-4 sm:p-5 w-full">
+              <div class="flex items-center justify-between gap-3 mb-3">
+                <p class="text-[9px] font-black uppercase tracking-[0.18em] text-white/70">Composición por área</p>
+                <span class="text-[10px] font-bold text-white/60">{{ areaTotal }} exámenes</span>
+              </div>
+              <div class="flex items-center gap-5">
+                <EstadoDonut
+                  :segments="areaSegments"
+                  :total="areaTotal"
+                  :center-value="String(areaTotal)"
+                  center-label="exámenes"
+                  :size="132"
+                  on-dark
+                />
+                <div class="flex-1 min-w-0 space-y-3">
+                  <div v-for="segment in areaSegments" :key="segment.key">
+                    <div class="flex items-center justify-between gap-2">
+                      <span class="flex items-center gap-1.5 text-[11px] font-bold text-white/85">
+                        <span class="w-2 h-2 rounded-full" :style="{ backgroundColor: segment.color }"></span>
+                        {{ segment.label }}
+                      </span>
+                      <span class="text-[11px] font-black text-white tabular-nums">{{ segment.value }}</span>
+                    </div>
+                    <div class="mt-1.5 h-1.5 rounded-full bg-white/15 overflow-hidden">
+                      <div class="h-full rounded-full transition-all duration-1000" :style="{ width: `${segment.pct}%`, backgroundColor: segment.color }"></div>
+                    </div>
+                  </div>
+                  <p class="text-[10px] font-semibold text-white/60 leading-snug">
+                    Distribución de la producción de evaluaciones entre ambas áreas curriculares.
+                  </p>
+                </div>
+              </div>
+            </div>
+          </div>
+        </section>
+
+        <!-- ── Indicadores clave ────────────────────────────────────────────── -->
+        <section class="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-4 gap-4">
+          <KpiCard
+            v-for="kpi in kpis"
+            :key="kpi.label"
+            :label="kpi.label"
+            :value="kpi.value"
+            :hint="kpi.hint"
+            :icon="kpi.icon"
+            :tone="kpi.tone"
+            :badge="kpi.badge"
+            :progress="kpi.progress"
+          />
+        </section>
+
+        <!-- ── Ritmo y estado ──────────────────────────────────────────────── -->
+        <section class="grid grid-cols-1 lg:grid-cols-12 gap-5">
+          <div class="lg:col-span-7 rounded-2xl border border-slate-300/60 dark:border-slate-800 bg-white dark:bg-slate-900 p-5 md:p-6 shadow-sm">
+            <div class="flex flex-col sm:flex-row sm:items-start justify-between gap-3 mb-5">
+              <div class="flex items-start gap-3">
+                <div class="w-10 h-10 rounded-xl bg-indigo-50 dark:bg-indigo-500/10 border border-indigo-100 dark:border-indigo-500/20 flex items-center justify-center text-indigo-600 dark:text-indigo-400 shrink-0">
+                  <TrendingUp class="w-5 h-5" />
+                </div>
+                <div>
+                  <h3 class="text-base font-black text-slate-800 dark:text-white leading-tight">Ritmo de generación</h3>
+                  <p class="text-[11px] font-semibold text-slate-400 dark:text-slate-500 mt-0.5">Exámenes creados en los últimos seis meses.</p>
+                </div>
+              </div>
+              <div class="flex items-center gap-3 self-start">
+                <span class="inline-flex items-center gap-1.5 text-[10px] font-bold text-slate-500 dark:text-slate-400">
+                  <span class="w-2 h-2 rounded-full bg-teal-400"></span> Lectura
+                </span>
+                <span class="inline-flex items-center gap-1.5 text-[10px] font-bold text-slate-500 dark:text-slate-400">
+                  <span class="w-2 h-2 rounded-full bg-indigo-400"></span> Matemática
+                </span>
+                <span class="hidden sm:inline-flex items-center gap-1 rounded-full bg-slate-100 dark:bg-slate-800 px-2.5 py-1 text-[10px] font-black text-slate-600 dark:text-slate-300 tabular-nums">
+                  {{ totalTendencia }} en 6 meses
                 </span>
               </div>
             </div>
-            <h3 class="text-slate-500 dark:text-slate-400 text-xs font-bold uppercase tracking-widest mb-1">Exámenes Generados</h3>
-            <p class="text-4xl md:text-5xl font-black text-slate-800 dark:text-white tracking-tighter">{{ resumen.total_examenes }}</p>
+            <TendenciaChart v-if="totalTendencia > 0" :data="panel.tendencia" />
+            <div v-else class="h-[232px] flex flex-col items-center justify-center text-center">
+              <BarChart3 class="w-8 h-8 text-slate-300 dark:text-slate-600 mb-3" />
+              <p class="text-[11px] font-black uppercase tracking-widest text-slate-400 dark:text-slate-500">Sin exámenes en el periodo</p>
+              <p class="text-[10px] font-semibold text-slate-400 dark:text-slate-500 mt-1">La actividad de generación aparecerá aquí.</p>
+            </div>
           </div>
 
-          <!-- Total Usuarios -->
-          <div class="bg-white dark:bg-slate-900 border border-slate-300/60 dark:border-slate-800 rounded-2xl p-6 shadow-sm hover:shadow-xl hover:shadow-blue-500/10 transition-all duration-300 group overflow-hidden relative cursor-pointer">
-            <div class="absolute -right-10 -top-10 w-32 h-32 bg-blue-500/10 rounded-full blur-3xl group-hover:scale-150 transition-transform duration-700"></div>
-            <div class="flex justify-between items-start mb-6">
-              <div class="w-14 h-14 rounded-2xl bg-blue-50 dark:bg-blue-500/10 flex items-center justify-center text-blue-600 dark:text-blue-400 transform group-hover:-rotate-12 transition-transform">
-                <Users class="w-7 h-7" />
+          <div class="lg:col-span-5 rounded-2xl border border-slate-300/60 dark:border-slate-800 bg-white dark:bg-slate-900 p-5 md:p-6 shadow-sm">
+            <div class="flex items-start gap-3 mb-4">
+              <div class="w-10 h-10 rounded-xl bg-emerald-50 dark:bg-emerald-500/10 border border-emerald-100 dark:border-emerald-500/20 flex items-center justify-center text-emerald-600 dark:text-emerald-400 shrink-0">
+                <CheckCircle2 class="w-5 h-5" />
+              </div>
+              <div>
+                <h3 class="text-base font-black text-slate-800 dark:text-white leading-tight">Estado de las evaluaciones</h3>
+                <p class="text-[11px] font-semibold text-slate-400 dark:text-slate-500 mt-0.5">Seguimiento del avance real de las asignaciones.</p>
               </div>
             </div>
-            <h3 class="text-slate-500 dark:text-slate-400 text-xs font-bold uppercase tracking-widest mb-1">Comunidad Activa</h3>
-            <p class="text-4xl md:text-5xl font-black text-slate-800 dark:text-white tracking-tighter">{{ resumen.total_usuarios }}</p>
-          </div>
 
-          <!-- Asignaciones -->
-          <div class="bg-white dark:bg-slate-900 border border-slate-300/60 dark:border-slate-800 rounded-2xl p-6 shadow-sm hover:shadow-xl hover:shadow-amber-500/10 transition-all duration-300 group overflow-hidden relative cursor-pointer">
-            <div class="absolute -right-10 -top-10 w-32 h-32 bg-amber-500/10 rounded-full blur-3xl group-hover:scale-150 transition-transform duration-700"></div>
-            <div class="flex justify-between items-start mb-6">
-              <div class="w-14 h-14 rounded-2xl bg-amber-50 dark:bg-amber-500/10 flex items-center justify-center text-amber-600 dark:text-amber-400 transform group-hover:scale-110 transition-transform">
-                <ClipboardList class="w-7 h-7" />
+            <div class="flex flex-col sm:flex-row items-center gap-5">
+              <EstadoDonut
+                :segments="estadoSegments"
+                :total="panel.estados.total"
+                :center-value="`${panel.resumen.avance_pct}%`"
+                center-label="Avance global"
+                :size="150"
+              />
+              <div class="flex-1 w-full space-y-3.5">
+                <div v-for="segment in estadoSegments" :key="segment.key">
+                  <div class="flex items-center justify-between gap-2 mb-1">
+                    <span class="flex items-center gap-1.5 text-[11px] font-bold text-slate-600 dark:text-slate-300">
+                      <span class="w-2 h-2 rounded-full" :style="{ backgroundColor: segment.color }"></span>
+                      {{ segment.label }}
+                    </span>
+                    <span class="text-[11px] font-black text-slate-800 dark:text-white tabular-nums">
+                      {{ segment.value }} <span class="text-slate-400 dark:text-slate-500 font-bold">({{ segment.pct }}%)</span>
+                    </span>
+                  </div>
+                  <div class="h-1.5 rounded-full bg-slate-100 dark:bg-slate-800 overflow-hidden">
+                    <div class="h-full rounded-full transition-all duration-1000" :style="{ width: `${segment.pct}%`, backgroundColor: segment.color }"></div>
+                  </div>
+                </div>
+                <div class="pt-2 border-t border-slate-100 dark:border-slate-800 flex items-center justify-between text-[10px] font-bold text-slate-400 dark:text-slate-500">
+                  <span>Total de evaluaciones</span>
+                  <span class="text-slate-800 dark:text-white font-black">{{ panel.estados.total }}</span>
+                </div>
               </div>
             </div>
-            <h3 class="text-slate-500 dark:text-slate-400 text-xs font-bold uppercase tracking-widest mb-1">Evaluaciones</h3>
-            <p class="text-4xl md:text-5xl font-black text-slate-800 dark:text-white tracking-tighter">{{ resumen.total_asignaciones }}</p>
           </div>
+        </section>
 
-          <!-- Instituciones -->
-          <div class="bg-white dark:bg-slate-900 border border-slate-300/60 dark:border-slate-800 rounded-2xl p-6 shadow-sm hover:shadow-xl hover:shadow-emerald-500/10 transition-all duration-300 group overflow-hidden relative cursor-pointer">
-            <div class="absolute -right-10 -top-10 w-32 h-32 bg-emerald-500/10 rounded-full blur-3xl group-hover:scale-150 transition-transform duration-700"></div>
-            <div class="flex justify-between items-start mb-6">
-              <div class="w-14 h-14 rounded-2xl bg-emerald-50 dark:bg-emerald-500/10 flex items-center justify-center text-emerald-600 dark:text-emerald-400 transform group-hover:rotate-6 transition-transform">
-                <Building2 class="w-7 h-7" />
+        <!-- ── Cobertura adaptada al rol ───────────────────────────────────── -->
+        <section class="space-y-4">
+          <div class="flex flex-col sm:flex-row sm:items-start justify-between gap-3">
+            <div class="flex items-start gap-3">
+              <div class="w-10 h-10 rounded-xl bg-teal-50 dark:bg-teal-500/10 border border-teal-100 dark:border-teal-500/20 flex items-center justify-center text-teal-600 dark:text-teal-400 shrink-0">
+                <component :is="coberturaIcon" class="w-5 h-5" />
+              </div>
+              <div>
+                <h2 class="text-lg md:text-xl font-black text-slate-800 dark:text-white leading-tight">{{ panel.cobertura.titulo }}</h2>
+                <p class="text-[11px] font-semibold text-slate-400 dark:text-slate-500 mt-0.5">{{ panel.cobertura.subtitulo }}</p>
               </div>
             </div>
-            <h3 class="text-slate-500 dark:text-slate-400 text-xs font-bold uppercase tracking-widest mb-1">Red Educativa</h3>
-            <p class="text-4xl md:text-5xl font-black text-slate-800 dark:text-white tracking-tighter">{{ resumen.total_instituciones }}</p>
+            <div class="flex flex-wrap items-center gap-2 self-start">
+              <span class="inline-flex items-center gap-1.5 rounded-full bg-slate-100 dark:bg-slate-800 px-2.5 py-1 text-[10px] font-bold text-slate-600 dark:text-slate-300">
+                <Layers class="w-3 h-3" />
+                {{ entidadTexto }}
+              </span>
+              <span class="inline-flex items-center gap-1.5 rounded-full bg-emerald-50 dark:bg-emerald-500/10 px-2.5 py-1 text-[10px] font-bold text-emerald-600 dark:text-emerald-400">
+                <span class="w-1.5 h-1.5 rounded-full bg-emerald-500"></span>
+                {{ coberturaConActividad }} con actividad
+              </span>
+              <span v-if="coberturaSinActividad > 0" class="inline-flex items-center gap-1.5 rounded-full bg-amber-50 dark:bg-amber-500/10 px-2.5 py-1 text-[10px] font-bold text-amber-600 dark:text-amber-400">
+                <span class="w-1.5 h-1.5 rounded-full bg-amber-500"></span>
+                {{ coberturaSinActividad }} sin actividad
+              </span>
+              <span v-if="mejorCobertura" class="hidden lg:inline-flex items-center gap-1.5 rounded-full bg-indigo-50 dark:bg-indigo-500/10 px-2.5 py-1 text-[10px] font-bold text-indigo-600 dark:text-indigo-400 max-w-[220px]">
+                <Trophy class="w-3 h-3 shrink-0" />
+                <span class="truncate">Mejor avance: {{ mejorCobertura.nombre }} ({{ mejorCobertura.avance_pct }}%)</span>
+              </span>
+            </div>
           </div>
 
-        </div>
+          <CoberturaGrid :items="coberturaItems" :modo="coberturaModo" />
+        </section>
 
         <!-- ── Rendimiento académico ───────────────────────────────────────── -->
-        <section class="space-y-6">
-          <div class="flex flex-col sm:flex-row sm:items-end justify-between gap-4">
-            <div class="space-y-1">
-              <div class="flex items-center gap-2 text-emerald-600 dark:text-emerald-400 font-bold text-sm tracking-wider uppercase">
-                <Medal class="w-4 h-4" />
-                <span>Resultados de aprendizaje</span>
+        <section class="space-y-4">
+          <div class="flex flex-col sm:flex-row sm:items-end justify-between gap-3">
+            <div class="flex items-start gap-3">
+              <div class="w-10 h-10 rounded-xl bg-violet-50 dark:bg-violet-500/10 border border-violet-100 dark:border-violet-500/20 flex items-center justify-center text-violet-600 dark:text-violet-400 shrink-0">
+                <Medal class="w-5 h-5" />
               </div>
-              <h2 class="text-2xl md:text-3xl font-black text-slate-800 dark:text-white tracking-tight">
-                Rendimiento académico
-              </h2>
-              <p class="text-slate-500 dark:text-slate-400 text-sm max-w-2xl">
-                Promedios, distribución de niveles de logro y dominio acumulado de desempeños CNEB
-                en el ámbito de tu rol.
-              </p>
+              <div>
+                <h2 class="text-lg md:text-xl font-black text-slate-800 dark:text-white leading-tight">Rendimiento académico</h2>
+                <p class="text-[11px] font-semibold text-slate-400 dark:text-slate-500 mt-0.5">Resultados de aprendizaje en el ámbito de tu rol.</p>
+              </div>
             </div>
-            <span class="inline-flex items-center gap-2 px-4 py-2 rounded-xl bg-white dark:bg-slate-900 border border-slate-300 dark:border-slate-700 text-xs font-bold text-slate-500 dark:text-slate-400 shadow-sm">
-              <Users class="w-4 h-4 text-emerald-500" />
-              {{ academico?.total_evaluados ?? 0 }} estudiantes evaluados
+            <span class="inline-flex items-center gap-2 self-start rounded-xl border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-900 px-3 py-2 text-[11px] font-bold text-slate-500 dark:text-slate-400 shadow-sm">
+              <Users class="w-3.5 h-3.5 text-violet-500" />
+              {{ plural(academico?.total_evaluados ?? 0, 'estudiante evaluado', 'estudiantes evaluados') }}
             </span>
           </div>
 
-          <div v-if="errorAcademico" class="bg-red-50 dark:bg-red-500/10 border border-red-200 dark:border-red-500/30 rounded-2xl p-5 text-red-600 dark:text-red-400 text-sm flex items-center justify-between shadow-lg">
-            <span class="flex items-center gap-3 font-medium">
-              <div class="w-2 h-2 rounded-full bg-red-500 animate-pulse"></div>
-              {{ errorAcademico }}
+          <div v-if="errorAcademico" class="rounded-2xl border border-red-200 dark:border-red-500/30 bg-red-50 dark:bg-red-500/10 p-4 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+            <span class="flex items-center gap-2 text-xs font-bold text-red-600 dark:text-red-400">
+              <AlertTriangle class="w-4 h-4 shrink-0" /> {{ errorAcademico }}
             </span>
-            <button @click="fetchAcademico" class="px-4 py-1.5 bg-red-100 dark:bg-red-500/20 rounded-xl font-bold hover:bg-red-200 dark:hover:bg-red-500/30 transition-colors cursor-pointer">
-              Reintentar
-            </button>
+            <button type="button" class="px-3 py-1.5 rounded-xl bg-red-100 dark:bg-red-500/20 text-red-700 dark:text-red-300 text-[11px] font-bold hover:bg-red-200 dark:hover:bg-red-500/30 transition-colors cursor-pointer" @click="fetchAcademico">Reintentar</button>
           </div>
 
-          <div v-else-if="loadingAcademico && !academico" class="grid grid-cols-1 lg:grid-cols-3 gap-6">
-            <div v-for="i in 3" :key="i" class="h-64 rounded-2xl bg-white dark:bg-slate-900 border border-slate-300/60 dark:border-slate-800 animate-pulse"></div>
+          <div v-else-if="loadingAcademico && !academico" class="grid grid-cols-1 lg:grid-cols-3 gap-4">
+            <div v-for="n in 3" :key="n" class="h-72 rounded-2xl bg-white dark:bg-slate-900 border border-slate-300/60 dark:border-slate-800 animate-pulse"></div>
           </div>
 
-          <div v-else-if="academico" class="grid grid-cols-1 lg:grid-cols-3 gap-6 md:gap-8">
-            <!-- Promedios por área -->
-            <div class="bg-white dark:bg-slate-900 border border-slate-300/60 dark:border-slate-800 rounded-2xl p-7 shadow-sm">
-              <h3 class="text-lg font-black text-slate-800 dark:text-white mb-1 flex items-center gap-3">
-                <span class="w-2 h-8 bg-teal-500 rounded-full"></span>
-                Promedios por área
-              </h3>
-              <p class="text-xs text-slate-400 font-medium mb-7">Nota vigesimal promedio del último intento por evaluación.</p>
+          <div v-else-if="academico && academico.total_evaluados === 0" class="rounded-2xl border border-dashed border-slate-300 dark:border-slate-800 bg-white dark:bg-slate-900 p-10 text-center">
+            <div class="w-14 h-14 rounded-2xl bg-slate-50 dark:bg-slate-800 flex items-center justify-center mx-auto mb-4">
+              <Medal class="w-7 h-7 text-slate-300 dark:text-slate-600" />
+            </div>
+            <p class="text-sm font-black text-slate-700 dark:text-slate-200">Aún no hay resultados académicos</p>
+            <p class="text-[11px] font-semibold text-slate-400 dark:text-slate-500 mt-1 max-w-md mx-auto">
+              Los promedios y niveles de logro aparecerán cuando los estudiantes completen sus evaluaciones en este ámbito.
+            </p>
+          </div>
 
-              <div class="space-y-7">
+          <div v-else-if="academico" class="grid grid-cols-1 lg:grid-cols-3 gap-4">
+            <!-- Promedios -->
+            <div class="rounded-2xl border border-slate-300/60 dark:border-slate-800 bg-white dark:bg-slate-900 p-5 shadow-sm">
+              <div class="flex items-center justify-between gap-3 mb-1">
+                <h3 class="text-sm font-black text-slate-800 dark:text-white flex items-center gap-2">
+                  <span class="w-1.5 h-5 rounded-full bg-teal-500"></span>
+                  Promedios por área
+                </h3>
+                <span class="text-[10px] font-bold text-slate-400 dark:text-slate-500">Escala vigesimal</span>
+              </div>
+              <p class="text-[11px] font-semibold text-slate-400 dark:text-slate-500 mb-5">Nota promedio del último intento por evaluación.</p>
+
+              <div class="space-y-5">
                 <div v-for="area in promediosAcademicos" :key="area.key">
-                  <div class="flex items-end justify-between mb-2">
-                    <div>
-                      <p class="text-sm font-black text-slate-800 dark:text-white uppercase tracking-tight">{{ area.label }}</p>
-                      <p class="text-[11px] font-bold text-slate-400">{{ area.evaluados }} evaluados</p>
+                  <div class="flex items-center justify-between gap-3 mb-2">
+                    <div class="flex items-center gap-2.5 min-w-0">
+                      <div
+                        class="w-8 h-8 rounded-lg flex items-center justify-center shrink-0"
+                        :class="area.key === 'comunicacion'
+                          ? 'bg-teal-50 dark:bg-teal-500/10 text-teal-600 dark:text-teal-400'
+                          : 'bg-indigo-50 dark:bg-indigo-500/10 text-indigo-600 dark:text-indigo-400'"
+                      >
+                        <component :is="area.icon" class="w-4 h-4" />
+                      </div>
+                      <div class="min-w-0">
+                        <p class="text-xs font-black text-slate-700 dark:text-slate-200 uppercase tracking-tight truncate">{{ area.label }}</p>
+                        <p class="text-[10px] font-bold text-slate-400 dark:text-slate-500">{{ plural(area.evaluados, 'resultado', 'resultados') }}</p>
+                      </div>
                     </div>
-                    <div class="text-right">
-                      <span class="text-3xl font-black text-slate-800 dark:text-white tabular-nums">{{ area.nota_promedio ?? '—' }}</span>
-                      <span class="text-xs font-bold text-slate-400"> /20</span>
-                      <p class="text-[10px] font-black uppercase tracking-wider mt-0.5" :class="colorNivelAcademico(area.nivel_cneb)">
+                    <div class="text-right shrink-0">
+                      <span class="text-2xl font-black text-slate-800 dark:text-white tabular-nums">{{ area.nota_promedio ?? '—' }}</span>
+                      <span class="text-[10px] font-bold text-slate-400"> /20</span>
+                      <p class="text-[9px] font-black uppercase tracking-wide mt-0.5" :class="colorNivelAcademico(area.nivel_cneb)">
                         {{ nivelAcademicoLabel(area.nivel_cneb) }}
                       </p>
                     </div>
                   </div>
-                  <div class="h-3 bg-slate-100 dark:bg-slate-800/60 rounded-full overflow-hidden border border-slate-200 dark:border-slate-700/40">
+                  <div class="h-1.5 rounded-full bg-slate-100 dark:bg-slate-800 overflow-hidden">
                     <div
-                      class="h-full rounded-full transition-all duration-1000 bg-gradient-to-r"
+                      class="h-full rounded-full bg-gradient-to-r transition-all duration-1000"
                       :class="area.key === 'comunicacion' ? 'from-teal-400 to-emerald-500' : 'from-indigo-400 to-purple-500'"
                       :style="{ width: `${Math.min(100, ((area.nota_promedio ?? 0) / 20) * 100)}%` }"
                     ></div>
@@ -507,80 +925,87 @@ const mapaSubtitulo = computed(() => (
                 </div>
               </div>
 
-              <div class="mt-7 pt-5 border-t border-slate-200 dark:border-slate-800 flex items-center justify-between">
-                <span class="text-[10px] font-black uppercase tracking-widest text-slate-400">Promedio general</span>
-                <span class="text-xl font-black text-slate-800 dark:text-white">
-                  {{ academico.promedios.general.nota_promedio ?? '—' }}<span class="text-xs text-slate-400"> /20</span>
+              <div class="mt-5 pt-4 border-t border-slate-100 dark:border-slate-800 flex items-center justify-between">
+                <span class="text-[10px] font-black uppercase tracking-widest text-slate-400 dark:text-slate-500">Promedio general</span>
+                <span class="text-lg font-black text-slate-800 dark:text-white tabular-nums">
+                  {{ academico.promedios.general.nota_promedio ?? '—' }}<span class="text-[10px] text-slate-400 font-bold"> /20</span>
                 </span>
               </div>
             </div>
 
-            <!-- Distribución de niveles -->
-            <div class="bg-white dark:bg-slate-900 border border-slate-300/60 dark:border-slate-800 rounded-2xl p-7 shadow-sm">
-              <h3 class="text-lg font-black text-slate-800 dark:text-white mb-1 flex items-center gap-3">
-                <span class="w-2 h-8 bg-amber-500 rounded-full"></span>
-                Niveles de logro
-              </h3>
-              <p class="text-xs text-slate-400 font-medium mb-7">Distribución de estudiantes según la escala CNEB.</p>
+            <!-- Niveles de logro -->
+            <div class="rounded-2xl border border-slate-300/60 dark:border-slate-800 bg-white dark:bg-slate-900 p-5 shadow-sm">
+              <div class="flex items-center justify-between gap-3 mb-1">
+                <h3 class="text-sm font-black text-slate-800 dark:text-white flex items-center gap-2">
+                  <span class="w-1.5 h-5 rounded-full bg-amber-500"></span>
+                  Niveles de logro
+                </h3>
+                <span class="text-[10px] font-bold text-slate-400 dark:text-slate-500">CNEB</span>
+              </div>
+              <p class="text-[11px] font-semibold text-slate-400 dark:text-slate-500 mb-5">Distribución del último intento de cada estudiante.</p>
 
-              <div class="space-y-5">
-                <div v-for="nivel in nivelesAcademicos" :key="nivel.key">
-                  <div class="flex items-center justify-between mb-1.5">
-                    <span class="text-xs font-bold text-slate-600 dark:text-slate-300">{{ nivel.label }}</span>
-                    <span class="text-xs font-black text-slate-800 dark:text-white tabular-nums">
-                      {{ nivel.count }} <span class="text-slate-400 font-bold">({{ nivel.pct }}%)</span>
-                    </span>
-                  </div>
-                  <div class="h-3 bg-slate-100 dark:bg-slate-800/60 rounded-full overflow-hidden border border-slate-200 dark:border-slate-700/40">
-                    <div class="h-full rounded-full transition-all duration-1000 bg-gradient-to-r" :class="nivel.color" :style="{ width: `${nivel.pct}%` }"></div>
-                  </div>
+              <div class="flex h-3.5 rounded-full overflow-hidden bg-slate-100 dark:bg-slate-800">
+                <div
+                  v-for="nivel in nivelesAcademicos"
+                  :key="nivel.key"
+                  class="h-full bg-gradient-to-r transition-all duration-1000 first:rounded-l-full last:rounded-r-full"
+                  :class="nivel.bar"
+                  :style="{ width: `${nivel.pct}%` }"
+                  :title="`${nivel.label}: ${nivel.count} (${nivel.pct}%)`"
+                ></div>
+              </div>
+
+              <div class="mt-4 space-y-3">
+                <div v-for="nivel in nivelesAcademicos" :key="nivel.key" class="flex items-center justify-between gap-3">
+                  <span class="flex items-center gap-1.5 text-[11px] font-bold text-slate-600 dark:text-slate-300">
+                    <span class="w-2 h-2 rounded-full" :class="nivel.dot"></span>
+                    {{ nivel.label }}
+                  </span>
+                  <span class="text-[11px] font-black text-slate-800 dark:text-white tabular-nums">
+                    {{ nivel.count }} <span class="text-slate-400 dark:text-slate-500 font-bold">({{ nivel.pct }}%)</span>
+                  </span>
                 </div>
               </div>
 
-              <div class="mt-7 pt-5 border-t border-slate-200 dark:border-slate-800 flex items-center justify-between">
-                <span class="text-[10px] font-black uppercase tracking-widest text-slate-400">Total clasificados</span>
-                <span class="text-xl font-black text-slate-800 dark:text-white">{{ academico.distribucion_niveles.total }}</span>
+              <div class="mt-5 pt-4 border-t border-slate-100 dark:border-slate-800 flex items-center justify-between">
+                <span class="text-[10px] font-black uppercase tracking-widest text-slate-400 dark:text-slate-500">Total clasificados</span>
+                <span class="text-lg font-black text-slate-800 dark:text-white tabular-nums">{{ academico.distribucion_niveles.total }}</span>
               </div>
             </div>
 
             <!-- Dominio de desempeños -->
-            <div class="bg-white dark:bg-slate-900 border border-slate-300/60 dark:border-slate-800 rounded-2xl p-7 shadow-sm">
+            <div class="rounded-2xl border border-slate-300/60 dark:border-slate-800 bg-white dark:bg-slate-900 p-5 shadow-sm">
               <div class="flex items-start justify-between gap-3 mb-1">
-                <h3 class="text-lg font-black text-slate-800 dark:text-white flex items-center gap-3">
-                  <span class="w-2 h-8 bg-indigo-500 rounded-full"></span>
+                <h3 class="text-sm font-black text-slate-800 dark:text-white flex items-center gap-2">
+                  <span class="w-1.5 h-5 rounded-full bg-indigo-500"></span>
                   Dominio de desempeños
                 </h3>
+                <div class="inline-flex items-center gap-1 p-0.5 rounded-lg bg-slate-100 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 shrink-0">
+                  <button
+                    type="button"
+                    class="px-2 py-1 rounded-md text-[9px] font-black uppercase tracking-wide transition-colors cursor-pointer"
+                    :class="areaAcademica === 'comunicacion' ? 'bg-white dark:bg-slate-900 text-teal-600 dark:text-teal-400 shadow-sm' : 'text-slate-400 hover:text-slate-600 dark:hover:text-slate-300'"
+                    @click="areaAcademica = 'comunicacion'"
+                  >Com.</button>
+                  <button
+                    type="button"
+                    class="px-2 py-1 rounded-md text-[9px] font-black uppercase tracking-wide transition-colors cursor-pointer"
+                    :class="areaAcademica === 'matematica' ? 'bg-white dark:bg-slate-900 text-indigo-600 dark:text-indigo-400 shadow-sm' : 'text-slate-400 hover:text-slate-600 dark:hover:text-slate-300'"
+                    @click="areaAcademica = 'matematica'"
+                  >Mat.</button>
+                </div>
               </div>
-              <p class="text-xs text-slate-400 font-medium mb-5">Desempeños con menor dominio acumulado (oportunidades de refuerzo).</p>
+              <p class="text-[11px] font-semibold text-slate-400 dark:text-slate-500 mb-5">Desempeños con menor dominio acumulado.</p>
 
-              <div class="inline-flex items-center gap-1 p-1 rounded-xl bg-slate-100 dark:bg-slate-800/60 border border-slate-300 dark:border-slate-700 mb-6">
-                <button
-                  type="button"
-                  class="px-3 py-1.5 rounded-lg text-[11px] font-black uppercase tracking-wider transition-colors cursor-pointer"
-                  :class="areaAcademica === 'comunicacion' ? 'bg-white dark:bg-slate-900 text-teal-600 dark:text-teal-400 shadow-sm' : 'text-slate-400 hover:text-slate-600 dark:hover:text-slate-300'"
-                  @click="areaAcademica = 'comunicacion'"
-                >
-                  Comunicación
-                </button>
-                <button
-                  type="button"
-                  class="px-3 py-1.5 rounded-lg text-[11px] font-black uppercase tracking-wider transition-colors cursor-pointer"
-                  :class="areaAcademica === 'matematica' ? 'bg-white dark:bg-slate-900 text-indigo-600 dark:text-indigo-400 shadow-sm' : 'text-slate-400 hover:text-slate-600 dark:hover:text-slate-300'"
-                  @click="areaAcademica = 'matematica'"
-                >
-                  Matemática
-                </button>
-              </div>
-
-              <div v-if="dominioSeleccionado.length" class="space-y-4">
+              <div v-if="dominioSeleccionado.length" class="space-y-3.5">
                 <div v-for="d in dominioSeleccionado" :key="d.desempeno_codigo">
-                  <div class="flex items-start justify-between gap-3 mb-1.5">
-                    <p class="text-[11px] font-bold text-slate-600 dark:text-slate-300 leading-snug line-clamp-2" :title="d.desempeno_descripcion ?? ''">
+                  <div class="flex items-start justify-between gap-3 mb-1">
+                    <p class="text-[10px] font-bold text-slate-600 dark:text-slate-300 leading-snug line-clamp-2" :title="d.desempeno_descripcion ?? ''">
                       {{ d.desempeno_descripcion || `Desempeño ${d.desempeno_codigo}` }}
                     </p>
-                    <span class="text-xs font-black text-slate-800 dark:text-white tabular-nums shrink-0">{{ d.porcentaje }}%</span>
+                    <span class="text-[11px] font-black text-slate-800 dark:text-white tabular-nums shrink-0">{{ d.porcentaje }}%</span>
                   </div>
-                  <div class="h-2.5 bg-slate-100 dark:bg-slate-800/60 rounded-full overflow-hidden border border-slate-200 dark:border-slate-700/40">
+                  <div class="h-1.5 rounded-full bg-slate-100 dark:bg-slate-800 overflow-hidden">
                     <div
                       class="h-full rounded-full bg-gradient-to-r transition-all duration-1000"
                       :class="d.porcentaje >= 70 ? 'from-emerald-400 to-teal-500' : d.porcentaje >= 40 ? 'from-amber-400 to-orange-500' : 'from-rose-400 to-red-500'"
@@ -589,350 +1014,158 @@ const mapaSubtitulo = computed(() => (
                   </div>
                 </div>
               </div>
-              <div v-else class="py-10 text-center text-xs font-bold text-slate-400">
+              <div v-else class="py-10 text-center text-[11px] font-bold text-slate-400 dark:text-slate-500">
                 Aún no hay respuestas calificadas en esta área.
               </div>
             </div>
           </div>
         </section>
 
-        <!-- Detailed Analytics Section -->
-        <div class="grid grid-cols-1 lg:grid-cols-12 gap-6 md:gap-8">
-          
-          <!-- Left Wing: Completion Gauge -->
-          <div class="lg:col-span-4 bg-white dark:bg-slate-900 border border-slate-300 dark:border-slate-800 rounded-2xl p-8 shadow-sm flex flex-col relative overflow-hidden">
-            <div class="absolute top-0 right-0 p-8 opacity-10">
-              <CheckCircle2 class="w-32 h-32 text-emerald-500 rotate-12" />
-            </div>
-            
-            <h3 class="text-lg font-black text-slate-800 dark:text-white mb-8 flex items-center gap-3">
-              <span class="w-2 h-8 bg-emerald-500 rounded-full"></span>
-              Progreso de Evaluación
-            </h3>
-            
-            <div class="flex-1 flex flex-col items-center justify-center py-6">
-              <div class="relative w-56 h-56 md:w-64 md:h-64">
-                <svg viewBox="0 0 36 36" class="w-full h-full transform -rotate-90 filter drop-shadow-lg">
-                  <circle class="text-slate-100 dark:text-slate-800" stroke-width="2.5" stroke="currentColor" fill="none" r="15.9155" cx="18" cy="18" />
-                  <circle class="text-emerald-500 transition-all duration-[1500ms] cubic-bezier(0.34, 1.56, 0.64, 1)" 
-                    stroke-width="2.5" 
-                    :stroke-dasharray="`${completadosPct}, 100`" 
-                    stroke-linecap="round" 
-                    stroke="currentColor" 
-                    fill="none" 
-                    r="15.9155" cx="18" cy="18" />
-                </svg>
-                <div class="absolute inset-0 flex flex-col items-center justify-center">
-                  <span class="text-5xl md:text-6xl font-black text-slate-800 dark:text-white leading-none">{{ completadosPct }}%</span>
-                  <span class="text-[10px] font-black text-slate-400 dark:text-slate-500 uppercase tracking-[0.2em] mt-3">Completados</span>
-                </div>
+        <!-- ── Explorador territorial ──────────────────────────────────────── -->
+        <section v-if="puedeVerTerritorio" class="space-y-4">
+          <div class="flex flex-col sm:flex-row sm:items-end justify-between gap-3">
+            <div class="flex items-start gap-3">
+              <div class="w-10 h-10 rounded-xl bg-sky-50 dark:bg-sky-500/10 border border-sky-100 dark:border-sky-500/20 flex items-center justify-center text-sky-600 dark:text-sky-400 shrink-0">
+                <MapIcon class="w-5 h-5" />
               </div>
-            </div>
-            
-            <div class="grid grid-cols-2 gap-4 mt-4">
-              <div class="bg-slate-50 dark:bg-slate-800/40 rounded-2xl p-4 border border-slate-300 dark:border-slate-700/50">
-                <p class="text-[10px] font-bold text-slate-400 uppercase mb-1">Asignados</p>
-                <p class="text-xl font-black text-slate-800 dark:text-white">{{ resumen.total_asignaciones }}</p>
-              </div>
-              <div class="bg-emerald-50/50 dark:bg-emerald-500/10 rounded-2xl p-4 border border-emerald-100 dark:border-emerald-500/20">
-                <p class="text-[10px] font-bold text-emerald-600 dark:text-emerald-400 uppercase mb-1">Resueltos</p>
-                <p class="text-xl font-black text-emerald-600 dark:text-emerald-400">{{ resumen.total_completados }}</p>
-              </div>
-            </div>
-          </div>
-
-          <!-- Middle Section: Distribution Bars -->
-          <div class="lg:col-span-4 bg-white dark:bg-slate-900 border border-slate-300 dark:border-slate-800 rounded-2xl p-8 shadow-sm flex flex-col">
-            <h3 class="text-lg font-black text-slate-800 dark:text-white mb-8 flex items-center gap-3">
-              <span class="w-2 h-8 bg-indigo-500 rounded-full"></span>
-              Distribución Regional
-            </h3>
-            
-            <div class="space-y-10 flex-1 flex flex-col justify-center">
-              <!-- Comunicación -->
-              <div class="group cursor-pointer active:scale-95 transition-all">
-                <div class="flex justify-between items-center mb-4">
-                  <div class="flex items-center gap-4">
-                    <div class="w-12 h-12 rounded-2xl bg-teal-50 dark:bg-teal-500/10 flex items-center justify-center border border-teal-100 dark:border-teal-500/20 group-hover:scale-110 transition-transform">
-                      <BookOpen class="w-6 h-6 text-teal-600 dark:text-teal-400" />
-                    </div>
-                    <div>
-                      <p class="text-sm font-black text-slate-800 dark:text-white uppercase tracking-tight">LectoSistem</p>
-                      <p class="text-xs font-bold text-slate-400">Comprensión Lectora</p>
-                    </div>
-                  </div>
-                  <div class="text-right">
-                    <p class="text-2xl font-black text-slate-800 dark:text-white leading-none">{{ resumen.total_examenes_lectura }}</p>
-                    <p class="text-xs font-black text-teal-500 mt-1">{{ lecturaPct }}%</p>
-                  </div>
-                </div>
-                <div class="h-4 w-full bg-slate-100 dark:bg-slate-800/50 rounded-full p-1 border border-slate-300 dark:border-slate-700/30">
-                  <div class="h-full bg-gradient-to-r from-teal-400 to-emerald-500 rounded-full transition-all duration-1000 shadow-sm" :style="`width: ${lecturaPct}%`"></div>
-                </div>
-              </div>
-
-              <!-- Matemática -->
-              <div class="group cursor-pointer active:scale-95 transition-all">
-                <div class="flex justify-between items-center mb-4">
-                  <div class="flex items-center gap-4">
-                    <div class="w-12 h-12 rounded-2xl bg-indigo-50 dark:bg-indigo-500/10 flex items-center justify-center border border-indigo-100 dark:border-indigo-500/20 group-hover:scale-110 transition-transform">
-                      <Calculator class="w-6 h-6 text-indigo-600 dark:text-indigo-400" />
-                    </div>
-                    <div>
-                      <p class="text-sm font-black text-slate-800 dark:text-white uppercase tracking-tight">MatSistem</p>
-                      <p class="text-xs font-bold text-slate-400">Pensamiento Lógico</p>
-                    </div>
-                  </div>
-                  <div class="text-right">
-                    <p class="text-2xl font-black text-slate-800 dark:text-white leading-none">{{ resumen.total_examenes_matematica }}</p>
-                    <p class="text-xs font-black text-indigo-500 mt-1">{{ matematicaPct }}%</p>
-                  </div>
-                </div>
-                <div class="h-4 w-full bg-slate-100 dark:bg-slate-800/50 rounded-full p-1 border border-slate-300 dark:border-slate-700/30">
-                  <div class="h-full bg-gradient-to-r from-indigo-400 to-purple-500 rounded-full transition-all duration-1000 shadow-sm" :style="`width: ${matematicaPct}%`"></div>
-                </div>
+              <div>
+                <h2 class="text-lg md:text-xl font-black text-slate-800 dark:text-white leading-tight">Explorador territorial</h2>
+                <p class="text-[11px] font-semibold text-slate-400 dark:text-slate-500 mt-0.5">Compara cobertura y estudiantes por provincia, UGEL o institución.</p>
               </div>
             </div>
 
-            <div class="mt-8 p-4 bg-slate-50 dark:bg-slate-800/20 rounded-2xl border border-slate-300 dark:border-slate-700/30">
-               <div class="flex items-center gap-3">
-                 <Activity class="w-4 h-4 text-indigo-500" />
-                 <p class="text-[11px] font-bold text-slate-500 dark:text-slate-400 leading-tight">
-                   El sistema prioriza la equidad en el despliegue de evaluaciones por área.
-                 </p>
-               </div>
-            </div>
-          </div>
-
-          <!-- Right Wing: Recent Activity -->
-          <div class="lg:col-span-4 bg-white dark:bg-slate-900 border border-slate-300 dark:border-slate-800 rounded-2xl p-0 shadow-sm flex flex-col overflow-hidden">
-            <div class="p-8 border-b border-slate-300 dark:border-slate-800">
-              <h3 class="text-lg font-black text-slate-800 dark:text-white flex items-center gap-3">
-                <span class="w-2 h-8 bg-amber-500 rounded-full"></span>
-                Actividad Reciente
-              </h3>
-            </div>
-            
-            <div class="flex-1 overflow-y-auto p-4 md:p-6 space-y-4 max-h-[600px] custom-scrollbar">
-              <div v-if="resumen.recientes.length === 0" class="h-full flex flex-col items-center justify-center text-center px-6 py-12">
-                <div class="w-20 h-20 bg-slate-50 dark:bg-slate-800/50 rounded-full flex items-center justify-center mb-4">
-                  <Medal class="w-10 h-10 text-slate-200 dark:text-slate-700" />
-                </div>
-                <p class="text-sm font-black text-slate-400 dark:text-slate-500 uppercase tracking-widest">Sin actividad</p>
-                <p class="text-xs text-slate-400 mt-2">Los nuevos exámenes aparecerán aquí instantáneamente.</p>
-              </div>
-              
-              <div v-for="item in resumen.recientes" :key="`${item.area}-${item.id}`"
-                class="flex items-center gap-4 p-4 rounded-2xl hover:bg-slate-50 dark:hover:bg-slate-800/80 transition-all duration-300 border border-transparent hover:border-slate-300 dark:hover:border-slate-700/50 cursor-pointer group active:scale-95">
-                
-                <div :class="item.area === 'lectura'
-                  ? 'bg-teal-50 dark:bg-teal-500/10 text-teal-600 dark:text-teal-400 group-hover:bg-teal-500 group-hover:text-white'
-                  : 'bg-indigo-50 dark:bg-indigo-500/10 text-indigo-600 dark:text-indigo-400 group-hover:bg-indigo-500 group-hover:text-white'"
-                  class="w-12 h-12 rounded-2xl flex items-center justify-center flex-shrink-0 transition-all duration-500 shadow-sm">
-                  <BookOpen v-if="item.area === 'lectura'" class="w-6 h-6" />
-                  <Calculator v-else class="w-6 h-6" />
-                </div>
-                
-                <div class="min-w-0 flex-1">
-                  <div class="flex items-center gap-2 mb-0.5">
-                    <p class="text-sm font-black text-slate-800 dark:text-slate-200 truncate">{{ item.titulo }}</p>
-                  </div>
-                  <div class="flex items-center gap-3">
-                    <span class="text-[10px] font-black uppercase tracking-wider" :class="item.area === 'lectura' ? 'text-teal-500' : 'text-indigo-500'">
-                      {{ item.grado }}
-                    </span>
-                    <span class="w-1 h-1 rounded-full bg-slate-300 dark:bg-slate-700"></span>
-                    <span class="text-[10px] font-bold text-slate-400 flex items-center gap-1">
-                      <Clock class="w-3 h-3" />
-                      {{ formatFecha(item.fecha) }}
-                    </span>
-                  </div>
-                </div>
-              </div>
-            </div>
-            
-            <div class="p-6 bg-slate-50 dark:bg-slate-800/30 text-center">
-              <p class="text-[10px] font-black text-slate-400 uppercase tracking-[0.3em]">LectoSistem DRE Engine</p>
-            </div>
-          </div>
-
-        </div>
-
-        <!-- ── Distribución territorial ─────────────────────────────────────── -->
-        <section class="space-y-6">
-          <div class="flex flex-col sm:flex-row sm:items-end justify-between gap-4">
-            <div class="space-y-1">
-              <div class="flex items-center gap-2 text-teal-600 dark:text-teal-400 font-bold text-sm tracking-wider uppercase">
-                <MapPin class="w-4 h-4" />
-                <span>Cobertura territorial</span>
-              </div>
-              <h2 class="text-2xl md:text-3xl font-black text-slate-800 dark:text-white tracking-tight">
-                Distribución SIEVA
-              </h2>
-              <p class="text-slate-500 dark:text-slate-400 text-sm max-w-2xl">
-                Avance de las evaluaciones y estudiantes registrados según el ámbito de gestión.
-              </p>
-            </div>
-
-            <div
-              v-if="distribucion"
-              class="inline-flex items-center gap-1 p-1 rounded-xl bg-slate-100 dark:bg-slate-800/60 border border-slate-300 dark:border-slate-700 self-start sm:self-auto shrink-0"
-            >
+            <div class="inline-flex items-center gap-1 p-1 rounded-xl bg-slate-100 dark:bg-slate-800/60 border border-slate-300 dark:border-slate-700 self-start shrink-0">
               <button
                 type="button"
-                class="inline-flex items-center gap-2 px-3 py-2 rounded-lg text-xs font-bold transition-colors cursor-pointer"
-                :class="vistaDistribucion === 'graficos'
-                  ? 'bg-white dark:bg-slate-700 text-slate-900 dark:text-white shadow-sm'
-                  : 'text-slate-500 dark:text-slate-400 hover:text-slate-700 dark:hover:text-slate-200'"
+                class="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-[11px] font-bold transition-colors cursor-pointer"
+                :class="vistaDistribucion === 'graficos' ? 'bg-white dark:bg-slate-700 text-slate-900 dark:text-white shadow-sm' : 'text-slate-500 dark:text-slate-400 hover:text-slate-700 dark:hover:text-slate-200'"
                 @click="vistaDistribucion = 'graficos'"
               >
-                <BarChart3 class="w-4 h-4" />
+                <BarChart3 class="w-3.5 h-3.5" />
                 Gráficos
               </button>
               <button
                 type="button"
-                class="inline-flex items-center gap-2 px-3 py-2 rounded-lg text-xs font-bold transition-colors cursor-pointer"
-                :class="vistaDistribucion === 'mapa'
-                  ? 'bg-white dark:bg-slate-700 text-slate-900 dark:text-white shadow-sm'
-                  : 'text-slate-500 dark:text-slate-400 hover:text-slate-700 dark:hover:text-slate-200'"
+                class="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-[11px] font-bold transition-colors cursor-pointer"
+                :class="vistaDistribucion === 'mapa' ? 'bg-white dark:bg-slate-700 text-slate-900 dark:text-white shadow-sm' : 'text-slate-500 dark:text-slate-400 hover:text-slate-700 dark:hover:text-slate-200'"
                 @click="vistaDistribucion = 'mapa'"
               >
-                <MapIcon class="w-4 h-4" />
+                <MapIcon class="w-3.5 h-3.5" />
                 Mapa
               </button>
             </div>
           </div>
 
-          <!-- Error distribución -->
-          <div v-if="errorDist" class="bg-red-50 dark:bg-red-500/10 border border-red-200 dark:border-red-500/30 rounded-2xl p-5 text-red-600 dark:text-red-400 text-sm flex items-center justify-between shadow-lg">
-            <span class="flex items-center gap-3 font-medium">
-              <div class="w-2 h-2 rounded-full bg-red-500 animate-pulse"></div>
-              {{ errorDist }}
+          <div v-if="errorDist" class="rounded-2xl border border-red-200 dark:border-red-500/30 bg-red-50 dark:bg-red-500/10 p-4 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+            <span class="flex items-center gap-2 text-xs font-bold text-red-600 dark:text-red-400">
+              <AlertTriangle class="w-4 h-4 shrink-0" /> {{ errorDist }}
             </span>
-            <button @click="fetchDistribucion" class="px-4 py-1.5 bg-red-100 dark:bg-red-500/20 rounded-xl font-bold hover:bg-red-200 dark:hover:bg-red-500/30 transition-colors cursor-pointer">
-              Reintentar
-            </button>
+            <button type="button" class="px-3 py-1.5 rounded-xl bg-red-100 dark:bg-red-500/20 text-red-700 dark:text-red-300 text-[11px] font-bold hover:bg-red-200 dark:hover:bg-red-500/30 transition-colors cursor-pointer" @click="fetchDistribucion">Reintentar</button>
           </div>
 
-          <!-- Loading distribución -->
-          <div v-else-if="loadingDist && !distribucion" class="grid grid-cols-1 lg:grid-cols-2 gap-6 md:gap-8">
-            <div v-for="n in 2" :key="n" class="h-96 rounded-2xl bg-white dark:bg-slate-900 border border-slate-300/60 dark:border-slate-800 animate-pulse"></div>
+          <div v-else-if="loadingDist && !distribucion" class="grid grid-cols-1 lg:grid-cols-2 gap-4">
+            <div v-for="n in 2" :key="n" class="h-80 rounded-2xl bg-white dark:bg-slate-900 border border-slate-300/60 dark:border-slate-800 animate-pulse"></div>
           </div>
 
-          <div v-else-if="distribucion && vistaDistribucion === 'graficos'" class="grid grid-cols-1 lg:grid-cols-2 gap-6 md:gap-8 items-start">
-            <!-- Avance por UGEL / institución -->
-            <div class="bg-white dark:bg-slate-900 border border-slate-300 dark:border-slate-800 rounded-2xl p-6 md:p-8 shadow-sm flex flex-col">
-              <div class="flex items-start justify-between gap-4 mb-6">
-                <div class="flex items-center gap-3 min-w-0">
-                  <div class="w-12 h-12 rounded-2xl bg-teal-50 dark:bg-teal-500/10 border border-teal-100 dark:border-teal-500/20 flex items-center justify-center text-teal-600 dark:text-teal-400 shrink-0">
-                    <MapPin class="w-6 h-6" />
+          <div v-else-if="distribucion && vistaDistribucion === 'graficos'" class="grid grid-cols-1 lg:grid-cols-2 gap-4 items-start">
+            <div class="rounded-2xl border border-slate-300/60 dark:border-slate-800 bg-white dark:bg-slate-900 p-5 shadow-sm">
+              <div class="flex items-start justify-between gap-3 mb-4">
+                <div class="flex items-center gap-2.5 min-w-0">
+                  <div class="w-9 h-9 rounded-lg bg-teal-50 dark:bg-teal-500/10 border border-teal-100 dark:border-teal-500/20 flex items-center justify-center text-teal-600 dark:text-teal-400 shrink-0">
+                    <MapPin class="w-4.5 h-4.5" />
                   </div>
                   <div class="min-w-0">
-                    <h3 class="text-base md:text-lg font-black text-slate-800 dark:text-white leading-tight">{{ avanceTitulo }}</h3>
-                    <p class="text-xs font-semibold text-slate-400 leading-snug">{{ avanceSubtitulo }}</p>
+                    <h3 class="text-sm font-black text-slate-800 dark:text-white leading-tight">{{ avanceTitulo }}</h3>
+                    <p class="text-[10px] font-semibold text-slate-400 dark:text-slate-500">{{ avanceSubtitulo }}</p>
                   </div>
                 </div>
                 <div class="text-right shrink-0">
-                  <p class="text-2xl md:text-3xl font-black text-teal-600 dark:text-teal-400 leading-none">{{ avanceGlobalPct }}%</p>
-                  <p class="text-[10px] font-black text-slate-400 uppercase tracking-wider mt-1">Avance global</p>
+                  <p class="text-2xl font-black text-teal-600 dark:text-teal-400 leading-none tabular-nums">{{ avanceGlobalPct }}%</p>
+                  <p class="text-[9px] font-black text-slate-400 dark:text-slate-500 uppercase tracking-wider mt-1">Avance global</p>
                 </div>
               </div>
 
-              <AvanceChart v-if="avanceItems.length" :items="avanceItems" class="flex-1" />
+              <AvanceChart v-if="avanceItems.length" :items="avanceItems" />
 
-              <div v-else class="flex-1 flex flex-col items-center justify-center text-center px-6 py-14">
-                <div class="w-16 h-16 bg-slate-50 dark:bg-slate-800/50 rounded-full flex items-center justify-center mb-4">
-                  <School class="w-8 h-8 text-slate-200 dark:text-slate-700" />
-                </div>
-                <p class="text-sm font-black text-slate-400 dark:text-slate-500 uppercase tracking-widest">Sin asignaciones</p>
-                <p class="text-xs text-slate-400 mt-2 max-w-xs">Cuando se asignen evaluaciones en este ámbito, el avance aparecerá aquí.</p>
+              <div v-else class="flex flex-col items-center justify-center text-center px-6 py-12">
+                <School class="w-8 h-8 text-slate-300 dark:text-slate-600 mb-3" />
+                <p class="text-[11px] font-black text-slate-400 dark:text-slate-500 uppercase tracking-widest">Sin asignaciones</p>
+                <p class="text-[10px] font-semibold text-slate-400 dark:text-slate-500 mt-1">Cuando se asignen evaluaciones, el avance aparecerá aquí.</p>
               </div>
 
-              <div class="grid grid-cols-2 gap-3 mt-6">
-                <div class="rounded-xl bg-slate-50 dark:bg-slate-800/40 border border-slate-300 dark:border-slate-700/50 p-3">
-                  <p class="text-[10px] font-black text-slate-400 uppercase tracking-wider mb-1">Asignaciones</p>
-                  <p class="text-xl font-black text-slate-800 dark:text-white leading-none">{{ distribucion.totales.asignaciones }}</p>
+              <div class="grid grid-cols-2 gap-2 mt-4">
+                <div class="rounded-xl bg-slate-50 dark:bg-slate-800/40 border border-slate-200 dark:border-slate-700/50 p-3">
+                  <p class="text-[9px] font-black text-slate-400 dark:text-slate-500 uppercase tracking-wider mb-1">Asignaciones</p>
+                  <p class="text-lg font-black text-slate-800 dark:text-white leading-none tabular-nums">{{ distribucion.totales.asignaciones }}</p>
                 </div>
                 <div class="rounded-xl bg-teal-50/60 dark:bg-teal-500/10 border border-teal-100 dark:border-teal-500/20 p-3">
-                  <p class="text-[10px] font-black text-teal-600 dark:text-teal-400 uppercase tracking-wider mb-1">Completadas</p>
-                  <p class="text-xl font-black text-teal-600 dark:text-teal-400 leading-none">{{ distribucion.totales.completados }}</p>
+                  <p class="text-[9px] font-black text-teal-600 dark:text-teal-400 uppercase tracking-wider mb-1">Completadas</p>
+                  <p class="text-lg font-black text-teal-600 dark:text-teal-400 leading-none tabular-nums">{{ distribucion.totales.completados }}</p>
                 </div>
               </div>
             </div>
 
-            <!-- Estudiantes por institución -->
-            <div class="bg-white dark:bg-slate-900 border border-slate-300 dark:border-slate-800 rounded-2xl p-6 md:p-8 shadow-sm flex flex-col">
-              <div class="flex items-start justify-between gap-4 mb-6">
-                <div class="flex items-center gap-3 min-w-0">
-                  <div class="w-12 h-12 rounded-2xl bg-indigo-50 dark:bg-indigo-500/10 border border-indigo-100 dark:border-indigo-500/20 flex items-center justify-center text-indigo-600 dark:text-indigo-400 shrink-0">
-                    <GraduationCap class="w-6 h-6" />
+            <div class="rounded-2xl border border-slate-300/60 dark:border-slate-800 bg-white dark:bg-slate-900 p-5 shadow-sm">
+              <div class="flex items-start justify-between gap-3 mb-4">
+                <div class="flex items-center gap-2.5 min-w-0">
+                  <div class="w-9 h-9 rounded-lg bg-indigo-50 dark:bg-indigo-500/10 border border-indigo-100 dark:border-indigo-500/20 flex items-center justify-center text-indigo-600 dark:text-indigo-400 shrink-0">
+                    <GraduationCap class="w-4.5 h-4.5" />
                   </div>
                   <div class="min-w-0">
-                    <h3 class="text-base md:text-lg font-black text-slate-800 dark:text-white leading-tight">Estudiantes por Institución</h3>
-                    <p class="text-xs font-semibold text-slate-400 leading-snug">Estudiantes activos registrados en cada IE.</p>
+                    <h3 class="text-sm font-black text-slate-800 dark:text-white leading-tight">Estudiantes por institución</h3>
+                    <p class="text-[10px] font-semibold text-slate-400 dark:text-slate-500">Estudiantes activos registrados en cada IE.</p>
                   </div>
                 </div>
                 <div class="text-right shrink-0">
-                  <p class="text-2xl md:text-3xl font-black text-indigo-600 dark:text-indigo-400 leading-none">{{ distribucion.totales.estudiantes }}</p>
-                  <p class="text-[10px] font-black text-slate-400 uppercase tracking-wider mt-1">Estudiantes</p>
+                  <p class="text-2xl font-black text-indigo-600 dark:text-indigo-400 leading-none tabular-nums">{{ distribucion.totales.estudiantes }}</p>
+                  <p class="text-[9px] font-black text-slate-400 dark:text-slate-500 uppercase tracking-wider mt-1">Estudiantes</p>
                 </div>
               </div>
 
-              <EstudiantesTreemap v-if="distribucion.estudiantes_por_institucion.length" :items="distribucion.estudiantes_por_institucion" class="flex-1" />
+              <EstudiantesTreemap v-if="distribucion.estudiantes_por_institucion.length" :items="distribucion.estudiantes_por_institucion" />
 
-              <div v-else class="flex-1 flex flex-col items-center justify-center text-center px-6 py-14">
-                <div class="w-16 h-16 bg-slate-50 dark:bg-slate-800/50 rounded-full flex items-center justify-center mb-4">
-                  <GraduationCap class="w-8 h-8 text-slate-200 dark:text-slate-700" />
-                </div>
-                <p class="text-sm font-black text-slate-400 dark:text-slate-500 uppercase tracking-widest">Sin estudiantes</p>
-                <p class="text-xs text-slate-400 mt-2 max-w-xs">Aún no hay estudiantes activos registrados en este ámbito.</p>
+              <div v-else class="flex flex-col items-center justify-center text-center px-6 py-12">
+                <GraduationCap class="w-8 h-8 text-slate-300 dark:text-slate-600 mb-3" />
+                <p class="text-[11px] font-black text-slate-400 dark:text-slate-500 uppercase tracking-widest">Sin estudiantes</p>
+                <p class="text-[10px] font-semibold text-slate-400 dark:text-slate-500 mt-1">Aún no hay estudiantes activos registrados en este ámbito.</p>
               </div>
 
-              <div class="mt-6 flex items-center justify-between gap-4 rounded-xl bg-slate-50 dark:bg-slate-800/30 border border-slate-300 dark:border-slate-700/50 px-4 py-3">
-                <div class="flex items-center gap-2 text-[11px] font-bold text-slate-500 dark:text-slate-400">
-                  <Building2 class="w-4 h-4 text-indigo-500" />
-                  {{ institucionesConEstudiantes }} instituciones con estudiantes
+              <div class="mt-4 flex items-center justify-between gap-3 rounded-xl bg-slate-50 dark:bg-slate-800/30 border border-slate-200 dark:border-slate-700/50 px-3 py-2.5">
+                <div class="flex items-center gap-2 text-[10px] font-bold text-slate-500 dark:text-slate-400">
+                  <Building2 class="w-3.5 h-3.5 text-indigo-500" />
+                  {{ plural(institucionesConEstudiantes, 'institución con estudiantes', 'instituciones con estudiantes') }}
                 </div>
-                <span class="text-[10px] font-black uppercase tracking-wider text-slate-400">Área = estudiantes</span>
+                <span class="text-[9px] font-black uppercase tracking-wider text-slate-400 dark:text-slate-500">Área = estudiantes</span>
               </div>
             </div>
           </div>
 
-          <!-- Vista mapa por provincia -->
-          <div v-else-if="distribucion" class="grid grid-cols-1 xl:grid-cols-3 gap-6 md:gap-8 items-start">
-            <div class="xl:col-span-2 bg-white dark:bg-slate-900 border border-slate-300 dark:border-slate-800 rounded-2xl p-6 md:p-8 shadow-sm">
-              <div class="flex flex-col sm:flex-row sm:items-start justify-between gap-4 mb-5">
-                <div class="flex items-center gap-3 min-w-0">
-                  <div class="w-12 h-12 rounded-2xl bg-teal-50 dark:bg-teal-500/10 border border-teal-100 dark:border-teal-500/20 flex items-center justify-center text-teal-600 dark:text-teal-400 shrink-0">
-                    <MapIcon class="w-6 h-6" />
+          <div v-else-if="distribucion" class="grid grid-cols-1 xl:grid-cols-3 gap-4 items-start">
+            <div class="xl:col-span-2 rounded-2xl border border-slate-300/60 dark:border-slate-800 bg-white dark:bg-slate-900 p-5 shadow-sm">
+              <div class="flex flex-col sm:flex-row sm:items-start justify-between gap-3 mb-4">
+                <div class="flex items-center gap-2.5 min-w-0">
+                  <div class="w-9 h-9 rounded-lg bg-teal-50 dark:bg-teal-500/10 border border-teal-100 dark:border-teal-500/20 flex items-center justify-center text-teal-600 dark:text-teal-400 shrink-0">
+                    <MapIcon class="w-4.5 h-4.5" />
                   </div>
                   <div class="min-w-0">
-                    <h3 class="text-base md:text-lg font-black text-slate-800 dark:text-white leading-tight">{{ mapaTitulo }}</h3>
-                    <p class="text-xs font-semibold text-slate-400 leading-snug">{{ mapaSubtitulo }}</p>
+                    <h3 class="text-sm font-black text-slate-800 dark:text-white leading-tight">{{ mapaTitulo }}</h3>
+                    <p class="text-[10px] font-semibold text-slate-400 dark:text-slate-500">{{ mapaSubtitulo }}</p>
                   </div>
                 </div>
 
                 <div class="inline-flex items-center gap-1 p-1 rounded-xl bg-slate-100 dark:bg-slate-800/60 border border-slate-300 dark:border-slate-700 self-start shrink-0">
                   <button
                     type="button"
-                    class="px-3 py-1.5 rounded-lg text-xs font-bold transition-colors cursor-pointer"
-                    :class="mapaMetrica === 'avance'
-                      ? 'bg-white dark:bg-slate-700 text-slate-900 dark:text-white shadow-sm'
-                      : 'text-slate-500 dark:text-slate-400 hover:text-slate-700 dark:hover:text-slate-200'"
+                    class="px-2.5 py-1 rounded-md text-[10px] font-bold transition-colors cursor-pointer"
+                    :class="mapaMetrica === 'avance' ? 'bg-white dark:bg-slate-700 text-slate-900 dark:text-white shadow-sm' : 'text-slate-500 dark:text-slate-400 hover:text-slate-700 dark:hover:text-slate-200'"
                     @click="mapaMetrica = 'avance'"
-                  >
-                    Avance
-                  </button>
+                  >Avance</button>
                   <button
                     type="button"
-                    class="px-3 py-1.5 rounded-lg text-xs font-bold transition-colors cursor-pointer"
-                    :class="mapaMetrica === 'estudiantes'
-                      ? 'bg-white dark:bg-slate-700 text-slate-900 dark:text-white shadow-sm'
-                      : 'text-slate-500 dark:text-slate-400 hover:text-slate-700 dark:hover:text-slate-200'"
+                    class="px-2.5 py-1 rounded-md text-[10px] font-bold transition-colors cursor-pointer"
+                    :class="mapaMetrica === 'estudiantes' ? 'bg-white dark:bg-slate-700 text-slate-900 dark:text-white shadow-sm' : 'text-slate-500 dark:text-slate-400 hover:text-slate-700 dark:hover:text-slate-200'"
                     @click="mapaMetrica = 'estudiantes'"
-                  >
-                    Estudiantes
-                  </button>
+                  >Estudiantes</button>
                 </div>
               </div>
 
@@ -944,125 +1177,87 @@ const mapaSubtitulo = computed(() => (
                 @select="provinciaSeleccionada = $event"
               />
 
-              <p class="mt-3 text-[11px] font-semibold text-slate-400 dark:text-slate-500 flex items-center gap-2">
-                <MapPin class="w-3.5 h-3.5" />
+              <p class="mt-3 text-[10px] font-semibold text-slate-400 dark:text-slate-500 flex items-center gap-1.5">
+                <MapPin class="w-3 h-3" />
                 Haz clic en una provincia para ver su detalle.
               </p>
             </div>
 
-            <!-- Detalle de la provincia seleccionada -->
-            <div class="bg-white dark:bg-slate-900 border border-slate-300 dark:border-slate-800 rounded-2xl p-6 md:p-8 shadow-sm">
+            <div class="rounded-2xl border border-slate-300/60 dark:border-slate-800 bg-white dark:bg-slate-900 p-5 shadow-sm">
               <template v-if="detalleProvincia">
-                <div class="flex items-center gap-3 mb-6">
-                  <div class="w-12 h-12 rounded-2xl bg-indigo-50 dark:bg-indigo-500/10 border border-indigo-100 dark:border-indigo-500/20 flex items-center justify-center text-indigo-600 dark:text-indigo-400 shrink-0">
-                    <MapPin class="w-6 h-6" />
+                <div class="flex items-center gap-2.5 mb-4">
+                  <div class="w-9 h-9 rounded-lg bg-indigo-50 dark:bg-indigo-500/10 border border-indigo-100 dark:border-indigo-500/20 flex items-center justify-center text-indigo-600 dark:text-indigo-400 shrink-0">
+                    <MapPin class="w-4.5 h-4.5" />
                   </div>
                   <div class="min-w-0">
-                    <h3 class="text-lg font-black text-slate-800 dark:text-white leading-tight truncate">{{ detalleProvincia.nombre }}</h3>
-                    <p class="text-xs font-semibold text-slate-400 truncate">{{ detalleProvincia.ugelLabel }}</p>
+                    <h3 class="text-sm font-black text-slate-800 dark:text-white leading-tight truncate">{{ detalleProvincia.nombre }}</h3>
+                    <p class="text-[10px] font-semibold text-slate-400 dark:text-slate-500 truncate">{{ detalleProvincia.ugelLabel }}</p>
                   </div>
                 </div>
 
-                <div class="rounded-2xl bg-slate-50 dark:bg-slate-800/40 border border-slate-300 dark:border-slate-700/50 p-5 mb-5">
+                <div class="rounded-xl bg-slate-50 dark:bg-slate-800/40 border border-slate-200 dark:border-slate-700/50 p-4 mb-4">
                   <template v-if="mapaMetrica === 'avance'">
-                    <div class="flex items-end justify-between gap-3 mb-3">
+                    <div class="flex items-end justify-between gap-3 mb-2">
                       <div>
-                        <p class="text-[10px] font-black text-slate-400 uppercase tracking-wider mb-1">Avance de evaluaciones</p>
-                        <p class="text-4xl font-black text-teal-600 dark:text-teal-400 leading-none">{{ detalleProvincia.avancePct }}%</p>
+                        <p class="text-[9px] font-black text-slate-400 dark:text-slate-500 uppercase tracking-wider mb-1">Avance de evaluaciones</p>
+                        <p class="text-3xl font-black text-teal-600 dark:text-teal-400 leading-none tabular-nums">{{ detalleProvincia.avancePct }}%</p>
                       </div>
-                      <p class="text-xs font-bold text-slate-400 shrink-0">{{ detalleProvincia.completados }} / {{ detalleProvincia.asignaciones }}</p>
+                      <p class="text-[10px] font-bold text-slate-400 dark:text-slate-500 shrink-0">{{ detalleProvincia.completados }} / {{ detalleProvincia.asignaciones }}</p>
                     </div>
-                    <div class="h-2.5 w-full rounded-full bg-slate-200 dark:bg-slate-700/60 overflow-hidden">
-                      <div
-                        class="h-full rounded-full bg-gradient-to-r from-teal-400 to-emerald-500 transition-all duration-700"
-                        :style="{ width: `${detalleProvincia.avancePct}%` }"
-                      ></div>
+                    <div class="h-1.5 w-full rounded-full bg-slate-200 dark:bg-slate-700/60 overflow-hidden">
+                      <div class="h-full rounded-full bg-gradient-to-r from-teal-400 to-emerald-500 transition-all duration-700" :style="{ width: `${detalleProvincia.avancePct}%` }"></div>
                     </div>
                   </template>
 
                   <template v-else>
-                    <p class="text-[10px] font-black text-slate-400 uppercase tracking-wider mb-1">Estudiantes registrados</p>
-                    <p class="text-4xl font-black text-indigo-600 dark:text-indigo-400 leading-none">{{ detalleProvincia.estudiantes }}</p>
-                    <p class="text-xs font-semibold text-slate-400 mt-2">
-                      {{ detalleProvincia.instituciones }} instituciones educativas con estudiantes
-                    </p>
+                    <p class="text-[9px] font-black text-slate-400 dark:text-slate-500 uppercase tracking-wider mb-1">Estudiantes registrados</p>
+                    <p class="text-3xl font-black text-indigo-600 dark:text-indigo-400 leading-none tabular-nums">{{ detalleProvincia.estudiantes }}</p>
+                    <p class="text-[10px] font-semibold text-slate-400 dark:text-slate-500 mt-1.5">{{ plural(detalleProvincia.instituciones, 'institución con estudiantes', 'instituciones con estudiantes') }}</p>
                   </template>
                 </div>
 
-                <div class="grid grid-cols-2 gap-3 mb-6">
-                  <div class="rounded-xl bg-slate-50 dark:bg-slate-800/40 border border-slate-300 dark:border-slate-700/50 p-3">
-                    <p class="text-[10px] font-black text-slate-400 uppercase tracking-wider mb-1">Asignaciones</p>
-                    <p class="text-xl font-black text-slate-800 dark:text-white leading-none">{{ detalleProvincia.asignaciones }}</p>
+                <div class="grid grid-cols-2 gap-2 mb-4">
+                  <div class="rounded-xl bg-slate-50 dark:bg-slate-800/40 border border-slate-200 dark:border-slate-700/50 p-2.5">
+                    <p class="text-[9px] font-black text-slate-400 dark:text-slate-500 uppercase tracking-wider mb-1">Asignaciones</p>
+                    <p class="text-base font-black text-slate-800 dark:text-white leading-none tabular-nums">{{ detalleProvincia.asignaciones }}</p>
                   </div>
-                  <div class="rounded-xl bg-teal-50/60 dark:bg-teal-500/10 border border-teal-100 dark:border-teal-500/20 p-3">
-                    <p class="text-[10px] font-black text-teal-600 dark:text-teal-400 uppercase tracking-wider mb-1">Completadas</p>
-                    <p class="text-xl font-black text-teal-600 dark:text-teal-400 leading-none">{{ detalleProvincia.completados }}</p>
+                  <div class="rounded-xl bg-teal-50/60 dark:bg-teal-500/10 border border-teal-100 dark:border-teal-500/20 p-2.5">
+                    <p class="text-[9px] font-black text-teal-600 dark:text-teal-400 uppercase tracking-wider mb-1">Completadas</p>
+                    <p class="text-base font-black text-teal-600 dark:text-teal-400 leading-none tabular-nums">{{ detalleProvincia.completados }}</p>
                   </div>
-                  <div class="rounded-xl bg-indigo-50/60 dark:bg-indigo-500/10 border border-indigo-100 dark:border-indigo-500/20 p-3">
-                    <p class="text-[10px] font-black text-indigo-600 dark:text-indigo-400 uppercase tracking-wider mb-1">Estudiantes</p>
-                    <p class="text-xl font-black text-indigo-600 dark:text-indigo-400 leading-none">{{ detalleProvincia.estudiantes }}</p>
+                  <div class="rounded-xl bg-indigo-50/60 dark:bg-indigo-500/10 border border-indigo-100 dark:border-indigo-500/20 p-2.5">
+                    <p class="text-[9px] font-black text-indigo-600 dark:text-indigo-400 uppercase tracking-wider mb-1">Estudiantes</p>
+                    <p class="text-base font-black text-indigo-600 dark:text-indigo-400 leading-none tabular-nums">{{ detalleProvincia.estudiantes }}</p>
                   </div>
-                  <div class="rounded-xl bg-slate-50 dark:bg-slate-800/40 border border-slate-300 dark:border-slate-700/50 p-3">
-                    <p class="text-[10px] font-black text-slate-400 uppercase tracking-wider mb-1">Instituciones</p>
-                    <p class="text-xl font-black text-slate-800 dark:text-white leading-none">{{ detalleProvincia.instituciones }}</p>
+                  <div class="rounded-xl bg-slate-50 dark:bg-slate-800/40 border border-slate-200 dark:border-slate-700/50 p-2.5">
+                    <p class="text-[9px] font-black text-slate-400 dark:text-slate-500 uppercase tracking-wider mb-1">Instituciones</p>
+                    <p class="text-base font-black text-slate-800 dark:text-white leading-none tabular-nums">{{ detalleProvincia.instituciones }}</p>
                   </div>
                 </div>
 
                 <div>
-                  <h4 class="text-[10px] font-black text-slate-400 uppercase tracking-wider mb-3">Instituciones con más estudiantes</h4>
-                  <ul v-if="detalleProvincia.topInstituciones.length" class="space-y-2">
-                    <li
-                      v-for="ie in detalleProvincia.topInstituciones"
-                      :key="ie.id"
-                      class="flex items-center justify-between gap-3 rounded-lg px-2 py-1.5 hover:bg-slate-50 dark:hover:bg-slate-800/50 transition-colors"
-                    >
-                      <span class="text-xs font-bold text-slate-600 dark:text-slate-300 truncate">{{ ie.nombre }}</span>
-                      <span class="text-xs font-black text-indigo-600 dark:text-indigo-400 shrink-0">{{ ie.estudiantes }}</span>
+                  <h4 class="text-[9px] font-black text-slate-400 dark:text-slate-500 uppercase tracking-wider mb-2">Instituciones con más estudiantes</h4>
+                  <ul v-if="detalleProvincia.topInstituciones.length" class="space-y-1.5">
+                    <li v-for="ie in detalleProvincia.topInstituciones" :key="ie.id" class="flex items-center justify-between gap-3 rounded-lg px-1.5 py-1 hover:bg-slate-50 dark:hover:bg-slate-800/50 transition-colors">
+                      <span class="text-[10px] font-bold text-slate-600 dark:text-slate-300 truncate">{{ ie.nombre }}</span>
+                      <span class="text-[10px] font-black text-indigo-600 dark:text-indigo-400 shrink-0 tabular-nums">{{ ie.estudiantes }}</span>
                     </li>
                   </ul>
-                  <p v-else class="text-xs text-slate-400 dark:text-slate-500">Sin estudiantes registrados en esta provincia.</p>
+                  <p v-else class="text-[10px] font-semibold text-slate-400 dark:text-slate-500">Sin estudiantes registrados en esta provincia.</p>
                 </div>
               </template>
 
-              <div v-else class="flex flex-col items-center justify-center text-center px-6 py-20">
-                <div class="w-16 h-16 bg-slate-50 dark:bg-slate-800/50 rounded-full flex items-center justify-center mb-4">
-                  <MapPin class="w-8 h-8 text-slate-200 dark:text-slate-700" />
-                </div>
-                <p class="text-sm font-black text-slate-400 dark:text-slate-500 uppercase tracking-widest">Sin provincia</p>
-                <p class="text-xs text-slate-400 mt-2 max-w-xs">Selecciona una provincia en el mapa para ver su detalle.</p>
+              <div v-else class="flex flex-col items-center justify-center text-center px-4 py-16">
+                <MapPin class="w-8 h-8 text-slate-300 dark:text-slate-600 mb-3" />
+                <p class="text-[11px] font-black text-slate-400 dark:text-slate-500 uppercase tracking-widest">Sin provincia</p>
+                <p class="text-[10px] font-semibold text-slate-400 dark:text-slate-500 mt-1">Selecciona una provincia en el mapa para ver su detalle.</p>
               </div>
             </div>
           </div>
         </section>
-
       </template>
     </main>
 
     <Footer />
   </div>
 </template>
-
-<style scoped>
-.animate-spin-reverse {
-  animation: spin-reverse 3s linear infinite;
-}
-
-@keyframes spin-reverse {
-  from { transform: rotate(360deg); }
-  to { transform: rotate(0deg); }
-}
-
-.custom-scrollbar::-webkit-scrollbar {
-  width: 4px;
-}
-.custom-scrollbar::-webkit-scrollbar-track {
-  background: transparent;
-}
-.custom-scrollbar::-webkit-scrollbar-thumb {
-  background: rgba(148, 163, 184, 0.2);
-  border-radius: 10px;
-}
-.custom-scrollbar:hover::-webkit-scrollbar-thumb {
-  background: rgba(148, 163, 184, 0.4);
-}
-</style>

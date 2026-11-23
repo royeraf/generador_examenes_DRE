@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import { ref, computed } from 'vue';
-import { Bot, AlertTriangle, Download, Loader2, Sparkles, MessageSquare, X, CheckCircle2, XCircle, BookOpen, Maximize2 } from 'lucide-vue-next';
+import { Bot, AlertTriangle, Loader2, Sparkles, MessageSquare, X, CheckCircle2, XCircle, BookOpen, Maximize2 } from 'lucide-vue-next';
+import FileTypeIcon from '../../../shared/components/FileTypeIcon.vue';
 import ThinkingLoader from '../../../shared/components/ThinkingLoader.vue';
 import type { Examen, FilaTablaRespuestas } from '../../../shared/types';
 import BaseButton from '../../../shared/components/BaseButton.vue';
@@ -112,7 +113,7 @@ const tieneRetroalimentacion = (numeroPregunta: number): boolean => {
                     class="p-1.5 rounded-full hover:bg-slate-200 dark:bg-slate-700/50 text-slate-500 dark:text-slate-400 hover:text-slate-800 dark:hover:text-white transition-colors"
                     title="Descargar Word">
                     <Loader2 v-if="descargandoWord" class="w-4 h-4 animate-spin" />
-                    <Download v-else class="w-4 h-4" />
+                    <FileTypeIcon v-else extension="docx" size="xs" />
                 </button>
             </div>
         </div>

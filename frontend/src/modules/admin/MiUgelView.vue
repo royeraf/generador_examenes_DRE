@@ -5,6 +5,7 @@ import type { Ugel, InstitucionEducativa } from '../../shared/types'
 import Navbar from '../../shared/components/Navbar.vue'
 import EduBackground from '../../shared/components/EduBackground.vue'
 import Footer from '../../shared/components/Footer.vue'
+import ReporteIncidente from '../home/components/ReporteIncidente.vue'
 import { Building2, Loader2, MapPin } from 'lucide-vue-next'
 const ugel = ref<Ugel | null>(null)
 const instituciones = ref<InstitucionEducativa[]>([])
@@ -124,6 +125,8 @@ const nivelLabel: Record<string, string> = { inicial: 'Inicial', primaria: 'Prim
       </div>
     </div>
   </main>
+
+  <ReporteIncidente bottom-class="bottom-5 sm:bottom-6" />
 
   <Footer />
   </div>
