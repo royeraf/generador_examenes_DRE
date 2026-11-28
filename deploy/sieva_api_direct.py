@@ -12,6 +12,11 @@ Los dos bloques viven en el mismo script a propósito: si el watchdog solo
 restaurara `/api/`, los WebSockets dejarían de conectar ~30 s después de cada
 regeneración del vhost, de forma intermitente y difícil de diagnosticar.
 
+COMPATIBILIDAD: en el VPS este script lo ejecuta el ``python3`` del sistema
+(3.6 en cPanel/CloudLinux), no el del venv. Mantenerlo compatible con 3.6:
+sin ``list[str]``/``dict[str, ...]`` en anotaciones y sin ``from __future__
+import annotations`` (no existe en 3.6).
+
 Uso:  python3 sieva_api_direct.py /etc/nginx/vhosts/drehua5__sieva_drehuanuco_gob_pe.conf
 Salida: 0 si no había nada que hacer o si insertó; != 0 si no encontró el server.
 """
@@ -76,11 +81,16 @@ _WS_LOCATION = re.compile(r"location\s+\^~\s+/api/realtime/ws\s*\{")
 _LINEA_PASS_HEADER = "        proxy_pass_header Upgrade;   # nginx.conf oculta Upgrade globalmente\n"
 
 
-def _asegurar_pass_header(lines: list[str]) -> bool:
+def _asegurar_pass_header(lines):
     """Añade `proxy_pass_header Upgrade` a un bloque ws que no lo tenga.
 
     Necesario para vhosts parcheados antes de que se detectara el
     `proxy_hide_header Upgrade` global de nginx.conf. Devuelve True si tocó.
+
+    OJO: este archivo lo ejecuta el `python3` del sistema del VPS, que es 3.6
+    (no el del venv). No usar anotaciones con subíndices (`list[str]`): se
+    evalúan al definir la función y en 3.6 lanzan TypeError, con lo que el
+    patcher muere y el watchdog deja de restaurar los bloques.
     """
     for i, linea in enumerate(lines):
         if not _WS_LOCATION.search(linea):

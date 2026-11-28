@@ -44,8 +44,19 @@ mkdir -p "$BACKUP_DIR"
 info "1/4 patcher — deploy/sieva_api_direct.py → $PATCHER"
 [ -f "$REPO_DIR/deploy/sieva_api_direct.py" ] || fail "Falta $REPO_DIR/deploy/sieva_api_direct.py"
 install -m 750 "$REPO_DIR/deploy/sieva_api_direct.py" "$PATCHER"
-python3 -c "import ast,sys; ast.parse(open('$PATCHER').read())" || fail "El patcher no es Python válido"
-ok "patcher instalado"
+
+# Prueba REAL de runtime, no solo de sintaxis: el patcher lo ejecuta el python3
+# del sistema (3.6 en cPanel) y una anotación moderna lo hace morir al importar,
+# dejando al watchdog sin restaurar los bloques.
+TMP_VHOST="$(mktemp)"
+cp -a "$VHOST" "$TMP_VHOST"
+if ! python3 "$PATCHER" "$TMP_VHOST" >/dev/null 2>/tmp/patcher_ws.err; then
+    cat /tmp/patcher_ws.err >&2
+    rm -f "$TMP_VHOST"
+    fail "el patcher falla en runtime con $(python3 -V 2>&1)"
+fi
+rm -f "$TMP_VHOST"
+ok "patcher instalado y probado en runtime ($(python3 -V 2>&1))"
 
 # ─── 2. Vhost ───────────────────────────────────────────────────────────────
 info "2/4 nginx — bloques /api/ y /api/realtime/ws"
