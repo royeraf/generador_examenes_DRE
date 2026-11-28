@@ -52,10 +52,15 @@ cd "$FRONTEND" && pnpm run build || fail "pnpm build falló"
 echo ">>> Publishing frontend (sin acumular builds viejos)..."
 # Sin -a: el docroot pertenece a drehua5 y rsync no puede cambiar
 # grupo/propietario ni fechas de directorios desde otro usuario.
-rsync -rlD --delete --no-perms \
+# Los assets viejos se protegen porque nginx puede seguir sirviendo un
+# index.html cacheado (TTL 4 h) que los referencia.
+rsync -rlD --delete --no-perms --filter='protect /assets/***' \
   --exclude='.htaccess' \
   --exclude='.well-known/' \
   "$FRONTEND/dist/" "$WEB/" || fail "rsync dist falló"
+
+# Poda de builds antiguos (más de 1 día) para no acumular archivos
+find "$WEB/assets" -type f -mtime +1 -delete 2>/dev/null || true
 
 # ─── Backend ─────────────────────────────────────────────────────────────────
 echo ">>> Updating backend dependencies..."
@@ -81,7 +86,7 @@ fi
 
 # ─── Nginx cache ─────────────────────────────────────────────────────────────
 echo ">>> Limpiando caché de nginx..."
-sudo -n rm -rf /var/nginx/cache/drehua5/* 2>/dev/null || true
+sudo -n find /var/nginx/cache/drehua5 -type f -delete 2>/dev/null || true
 curl -sk -A "Mozilla/5.0" "https://sieva.drehuanuco.gob.pe/purge/" > /dev/null && echo "  Nginx purge OK" || true
 
 echo ""
