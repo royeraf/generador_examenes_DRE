@@ -51,8 +51,9 @@ ok "patcher instalado"
 info "2/4 nginx — bloques /api/ y /api/realtime/ws"
 TIENE_API=$(grep -cE 'location[[:space:]]+\^~[[:space:]]+/api/[[:space:]]*\{' "$VHOST" || true)
 TIENE_WS=$(grep -cE 'location[[:space:]]+\^~[[:space:]]+/api/realtime/ws[[:space:]]*\{' "$VHOST" || true)
+TIENE_UPGRADE=$(grep -c "proxy_pass_header Upgrade" "$VHOST" || true)
 
-if [ "$TIENE_API" -gt 0 ] && [ "$TIENE_WS" -gt 0 ]; then
+if [ "$TIENE_API" -gt 0 ] && [ "$TIENE_WS" -gt 0 ] && [ "$TIENE_UPGRADE" -gt 0 ]; then
     ok "ambos bloques ya presentes (sin cambios)"
 else
     cp -a "$VHOST" "$BACKUP_DIR/vhost.ws.$TS"
@@ -97,22 +98,25 @@ echo "    bloque ws     en el vhost: $(grep -cE 'location[[:space:]]+\^~[[:space
 echo "    worker_connections:        $(nginx -T 2>/dev/null | grep -m1 -E '^\s*worker_connections' | tr -s ' ' || echo 'n/a')"
 echo "    procesos gunicorn:         $(pgrep -c -f 'bin/gunicorn' 2>/dev/null || echo '?')"
 
-CODIGO=$(curl -sk --http1.1 -A "Mozilla/5.0" --max-time 10 -o /dev/null -w "%{http_code}" \
+RESPUESTA=$(curl -sk --http1.1 -A "Mozilla/5.0" --max-time 10 -D - -o /dev/null \
     -H "Connection: Upgrade" \
     -H "Upgrade: websocket" \
     -H "Sec-WebSocket-Version: 13" \
     -H "Sec-WebSocket-Key: dGhlIHNhbXBsZSBub25jZQ==" \
-    "https://$DOMINIO/api/realtime/ws" || echo "000")
+    "https://$DOMINIO/api/realtime/ws" || true)
+CODIGO=$(printf '%s' "$RESPUESTA" | head -1 | awk '{print $2}')
 
-if [ "$CODIGO" = "101" ]; then
-    ok "handshake WebSocket por nginx: HTTP 101 (upgrade correcto)"
+if [ "$CODIGO" = "101" ] && printf '%s' "$RESPUESTA" | grep -qi "^upgrade: *websocket"; then
+    ok "handshake WebSocket por nginx: HTTP 101 con Upgrade: websocket"
+elif [ "$CODIGO" = "101" ]; then
+    fail "101 sin cabecera 'Upgrade: websocket': nginx.conf oculta Upgrade (proxy_hide_header)."
 elif [ "$CODIGO" = "403" ]; then
     fail "handshake 403: el vhost está mandando Connection vacío. Revisa el bloque ws y recarga nginx."
 elif [ "$CODIGO" = "404" ]; then
     warn "handshake 404: nginx está sirviendo la petición como HTTP normal."
     warn "Suele ser curl negociando HTTP/2 (prohibido por HTTP/2). Repite con --http1.1."
 else
-    warn "handshake devolvió HTTP $CODIGO (101 esperado). Revisa: nginx -T | grep -A12 realtime/ws"
+    warn "handshake devolvió HTTP ${CODIGO:-?} (101 esperado). Revisa: nginx -T | grep -A12 realtime/ws"
 fi
 
 echo ""

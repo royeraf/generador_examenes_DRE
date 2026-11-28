@@ -50,6 +50,10 @@ BLOQUE_WS = """
         proxy_http_version 1.1;
         proxy_set_header Upgrade $http_upgrade;
         proxy_set_header Connection "upgrade";
+        # nginx.conf trae `proxy_hide_header Upgrade;` global (cPanel/ngxconf):
+        # sin esta línea el 101 sale SIN `Upgrade: websocket` y Chrome aborta
+        # con "Error during WebSocket handshake: 'Upgrade' header is missing".
+        proxy_pass_header Upgrade;
         proxy_set_header Host $http_host;
         proxy_set_header X-Real-IP $remote_addr;
         proxy_set_header X-Forwarded-For $proxy_add_x_forwarded_for;
@@ -67,6 +71,27 @@ BLOQUES = [
     (re.compile(r"location\s+\^~\s+/api/\s*\{"), BLOQUE_API),
     (re.compile(r"location\s+\^~\s+/api/realtime/ws\s*\{"), BLOQUE_WS),
 ]
+
+_WS_LOCATION = re.compile(r"location\s+\^~\s+/api/realtime/ws\s*\{")
+_LINEA_PASS_HEADER = "        proxy_pass_header Upgrade;   # nginx.conf oculta Upgrade globalmente\n"
+
+
+def _asegurar_pass_header(lines: list[str]) -> bool:
+    """Añade `proxy_pass_header Upgrade` a un bloque ws que no lo tenga.
+
+    Necesario para vhosts parcheados antes de que se detectara el
+    `proxy_hide_header Upgrade` global de nginx.conf. Devuelve True si tocó.
+    """
+    for i, linea in enumerate(lines):
+        if not _WS_LOCATION.search(linea):
+            continue
+        # La ventana cubre el bloque recién insertado (~20 líneas).
+        ventana = lines[i:i + 24]
+        if any("proxy_pass_header Upgrade" in x for x in ventana):
+            return False
+        lines.insert(i + 1, _LINEA_PASS_HEADER)
+        return True
+    return False
 
 
 def main(path: str) -> int:
@@ -101,14 +126,24 @@ def main(path: str) -> int:
 
     existentes = "".join(lines)
     faltantes = [bloque for patron, bloque in BLOQUES if not patron.search(existentes)]
-    if not faltantes:
-        return 0
 
-    lines[destino:destino] = ["".join(faltantes) + "\n"]
+    cambiado = False
+    if faltantes:
+        lines[destino:destino] = ["".join(faltantes) + "\n"]
+        cambiado = True
+
+    # Vhosts parcheados antes de existir `proxy_pass_header Upgrade`: el 101
+    # salía sin la cabecera y Chrome rechazaba el handshake.
+    if _asegurar_pass_header(lines):
+        cambiado = True
+
+    if not cambiado:
+        return 0
 
     with open(path, "w", encoding="utf-8") as fh:
         fh.writelines(lines)
-    print("insertados %d bloque(s) antes de la línea %d" % (len(faltantes), destino + 1))
+    if faltantes:
+        print("insertados %d bloque(s) antes de la línea %d" % (len(faltantes), destino + 1))
     return 0
 
 

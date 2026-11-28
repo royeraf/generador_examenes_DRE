@@ -36,8 +36,23 @@ const PONG_TIMEOUT_MS = 10_000
 const RECONEXION_MAX_MS = 30_000
 
 function urlSocket(ticket: string): string {
-  const explicita = import.meta.env.VITE_WS_URL as string | undefined
-  const base = (explicita ?? API_BASE_URL).replace(/^http/, 'ws').replace(/\/+$/, '')
+  const configurada = (import.meta.env.VITE_WS_URL as string | undefined) ?? API_BASE_URL
+  let base: string
+
+  if (/^wss?:\/\//i.test(configurada)) {
+    base = configurada
+  } else if (/^https?:\/\//i.test(configurada)) {
+    base = configurada.replace(/^http/i, 'ws')
+  } else {
+    // En producción API_BASE_URL es relativo ('/api'). El constructor de
+    // WebSocket exige una URL absoluta, así que se resuelve contra el origen
+    // de la página (funciona igual en http://localhost y en el dominio HTTPS).
+    const protocolo = window.location.protocol === 'https:' ? 'wss:' : 'ws:'
+    const ruta = configurada.startsWith('/') ? configurada : `/${configurada}`
+    base = `${protocolo}//${window.location.host}${ruta}`
+  }
+
+  base = base.replace(/\/+$/, '')
   // API_BASE_URL termina en /api; el endpoint del socket cuelga de ahí.
   const ruta = base.endsWith('/api') ? `${base}/realtime/ws` : `${base}/api/realtime/ws`
   return `${ruta}?ticket=${encodeURIComponent(ticket)}`
