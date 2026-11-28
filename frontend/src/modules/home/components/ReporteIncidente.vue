@@ -466,7 +466,7 @@ onUnmounted(() => {
         aria-labelledby="reporte-titulo"
       >
         <div
-          class="w-full sm:max-w-xl bg-white dark:bg-slate-900 rounded-t-[2rem] sm:rounded-2xl border-t sm:border border-slate-200 dark:border-slate-800 shadow-2xl flex flex-col max-h-[92vh] sm:max-h-[85vh] overflow-hidden"
+          class="w-full sm:max-w-xl bg-white dark:bg-slate-900 rounded-t-[2rem] sm:rounded-2xl border-t sm:border border-slate-200 dark:border-slate-800 shadow-2xl flex flex-col max-h-[92dvh] sm:max-h-[85vh] overflow-hidden"
         >
           <!-- Handle móvil -->
           <div class="py-3 flex justify-center shrink-0 cursor-pointer sm:hidden" @click="cerrar">
@@ -474,16 +474,16 @@ onUnmounted(() => {
           </div>
 
           <!-- Cabecera -->
-          <div class="px-5 sm:px-6 pb-4 sm:pt-6 border-b border-slate-100 dark:border-slate-800 flex items-start justify-between gap-4 shrink-0">
-            <div class="flex items-start gap-3 min-w-0">
-              <div class="w-10 h-10 rounded-xl bg-gradient-to-br from-amber-400 to-orange-500 flex items-center justify-center shadow-md shadow-orange-500/20 shrink-0">
-                <MessageSquareWarning class="w-5 h-5 text-white" />
+          <div class="px-4 sm:px-6 pb-3 sm:pb-4 sm:pt-6 border-b border-slate-100 dark:border-slate-800 flex items-start justify-between gap-3 sm:gap-4 shrink-0">
+            <div class="flex items-start gap-2.5 sm:gap-3 min-w-0">
+              <div class="w-9 h-9 sm:w-10 sm:h-10 rounded-xl bg-gradient-to-br from-amber-400 to-orange-500 flex items-center justify-center shadow-md shadow-orange-500/20 shrink-0">
+                <MessageSquareWarning class="w-4 h-4 sm:w-5 sm:h-5 text-white" />
               </div>
               <div class="min-w-0">
-                <h3 id="reporte-titulo" class="text-base font-bold text-slate-900 dark:text-white leading-tight">
+                <h3 id="reporte-titulo" class="text-sm sm:text-base font-bold text-slate-900 dark:text-white leading-tight">
                   Reportar un problema
                 </h3>
-                <p class="text-[11px] text-slate-400 dark:text-slate-500 mt-0.5">
+                <p class="text-[10px] sm:text-[11px] text-slate-400 dark:text-slate-500 mt-0.5 leading-snug">
                   Cuéntanos qué pasó y el equipo DRE lo revisará.
                 </p>
               </div>
@@ -499,32 +499,34 @@ onUnmounted(() => {
           </div>
 
           <!-- Pestañas -->
-          <div class="px-4 sm:px-6 pt-3 shrink-0">
+          <div class="px-3 sm:px-6 pt-3 shrink-0">
             <div class="flex gap-1 p-1 rounded-xl bg-slate-100 dark:bg-slate-800/80">
               <button
                 type="button"
-                class="flex-1 inline-flex items-center justify-center gap-1.5 rounded-lg px-3 py-2 text-[11px] font-bold transition-colors cursor-pointer"
+                class="flex-1 inline-flex items-center justify-center gap-1 sm:gap-1.5 rounded-lg px-2 sm:px-3 py-2 text-[10px] sm:text-[11px] font-bold transition-colors cursor-pointer"
                 :class="tab === 'nuevo'
                   ? 'bg-white dark:bg-slate-900 text-slate-800 dark:text-white shadow-sm'
                   : 'text-slate-500 dark:text-slate-400 hover:text-slate-700 dark:hover:text-slate-200'"
                 @click="nuevoReporte"
               >
-                <MessageSquareWarning class="w-3.5 h-3.5" />
-                Nuevo reporte
+                <MessageSquareWarning class="w-3.5 h-3.5 shrink-0" />
+                <span class="sm:hidden">Nuevo</span>
+                <span class="hidden sm:inline">Nuevo reporte</span>
               </button>
               <button
                 type="button"
-                class="flex-1 inline-flex items-center justify-center gap-1.5 rounded-lg px-3 py-2 text-[11px] font-bold transition-colors cursor-pointer"
+                class="flex-1 inline-flex items-center justify-center gap-1 sm:gap-1.5 rounded-lg px-2 sm:px-3 py-2 text-[10px] sm:text-[11px] font-bold transition-colors cursor-pointer"
                 :class="tab === 'historial'
                   ? 'bg-white dark:bg-slate-900 text-slate-800 dark:text-white shadow-sm'
                   : 'text-slate-500 dark:text-slate-400 hover:text-slate-700 dark:hover:text-slate-200'"
                 @click="verHistorial"
               >
-                <Clock class="w-3.5 h-3.5" />
-                Mis reportes
+                <Clock class="w-3.5 h-3.5 shrink-0" />
+                <span class="sm:hidden">Historial</span>
+                <span class="hidden sm:inline">Mis reportes</span>
                 <span
                   v-if="totalHistorial > 0"
-                  class="text-[10px] font-black tabular-nums rounded-full bg-slate-200 dark:bg-slate-700 px-1.5 py-0.5"
+                  class="text-[9px] sm:text-[10px] font-black tabular-nums rounded-full bg-slate-200 dark:bg-slate-700 px-1.5 py-0.5"
                 >{{ totalHistorial }}</span>
               </button>
             </div>
@@ -532,9 +534,9 @@ onUnmounted(() => {
 
           <!-- Éxito -->
           <div v-if="exito" class="flex-1 flex flex-col min-h-0">
-            <div class="flex-1 overflow-y-auto px-6 py-8 flex flex-col items-center text-center">
-              <div class="w-16 h-16 rounded-2xl bg-gradient-to-br from-emerald-400 to-teal-500 flex items-center justify-center shadow-lg shadow-emerald-500/25 mb-4">
-                <CheckCircle2 class="w-8 h-8 text-white" />
+            <div class="flex-1 overflow-y-auto overscroll-contain px-4 sm:px-6 py-6 sm:py-8 flex flex-col items-center text-center">
+              <div class="w-14 h-14 sm:w-16 sm:h-16 rounded-2xl bg-gradient-to-br from-emerald-400 to-teal-500 flex items-center justify-center shadow-lg shadow-emerald-500/25 mb-4">
+                <CheckCircle2 class="w-7 h-7 sm:w-8 sm:h-8 text-white" />
               </div>
               <p class="text-[11px] font-black uppercase tracking-widest text-emerald-600 dark:text-emerald-400 mb-1">
                 Reporte enviado
@@ -559,10 +561,13 @@ onUnmounted(() => {
                 {{ advertencia }}
               </p>
             </div>
-            <div class="shrink-0 border-t border-slate-100 dark:border-slate-800 p-4 flex gap-2">
+            <div
+              class="shrink-0 border-t border-slate-100 dark:border-slate-800 p-4 flex flex-col sm:flex-row gap-2"
+              style="padding-bottom: calc(1rem + env(safe-area-inset-bottom))"
+            >
               <button
                 type="button"
-                class="flex-1 inline-flex items-center justify-center gap-2 rounded-xl border-2 border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-800 px-4 py-2.5 text-xs font-bold text-slate-600 dark:text-slate-300 hover:bg-slate-50 dark:hover:bg-slate-700 transition-colors cursor-pointer"
+                class="w-full sm:flex-1 inline-flex items-center justify-center gap-2 rounded-xl border-2 border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-800 px-4 py-2.5 text-xs font-bold text-slate-600 dark:text-slate-300 hover:bg-slate-50 dark:hover:bg-slate-700 transition-colors cursor-pointer"
                 @click="verHistorial"
               >
                 <Clock class="w-4 h-4" />
@@ -570,7 +575,7 @@ onUnmounted(() => {
               </button>
               <button
                 type="button"
-                class="flex-1 inline-flex items-center justify-center gap-2 rounded-xl bg-gradient-to-r from-amber-500 to-orange-600 px-4 py-2.5 text-xs font-bold text-white shadow-md shadow-orange-500/20 hover:opacity-95 transition-opacity cursor-pointer"
+                class="w-full sm:flex-1 inline-flex items-center justify-center gap-2 rounded-xl bg-gradient-to-r from-amber-500 to-orange-600 px-4 py-2.5 text-xs font-bold text-white shadow-md shadow-orange-500/20 hover:opacity-95 transition-opacity cursor-pointer"
                 @click="cerrar"
               >
                 Cerrar
@@ -585,17 +590,17 @@ onUnmounted(() => {
             novalidate
             @submit.prevent="enviar"
           >
-            <div class="flex-1 overflow-y-auto px-4 sm:px-6 py-4 space-y-5">
+            <div class="flex-1 overflow-y-auto overscroll-contain px-4 sm:px-6 py-4 space-y-4 sm:space-y-5">
               <div>
                 <label class="block text-xs font-bold text-slate-600 dark:text-slate-300 mb-2">
                   ¿Qué tipo de problema tuviste?
                 </label>
-                <div class="grid grid-cols-2 sm:grid-cols-3 gap-2">
+                <div class="grid grid-cols-2 sm:grid-cols-3 gap-1.5 sm:gap-2">
                   <button
                     v-for="opcion in tipoOpciones"
                     :key="opcion.value"
                     type="button"
-                    class="inline-flex items-center gap-2 rounded-xl border px-3 py-2.5 text-[11px] font-bold text-left transition-colors cursor-pointer"
+                    class="inline-flex items-center gap-1.5 sm:gap-2 rounded-xl border px-2.5 sm:px-3 py-2.5 text-[10px] sm:text-[11px] font-bold text-left transition-colors cursor-pointer"
                     :class="tipoError
                       ? 'border-rose-400 bg-rose-50/60 text-slate-600 dark:border-rose-500 dark:bg-rose-900/10 dark:text-slate-300'
                       : tipo === opcion.value
@@ -616,12 +621,12 @@ onUnmounted(() => {
                 <label class="block text-xs font-bold text-slate-600 dark:text-slate-300 mb-2">
                   ¿Cuánto te afectó?
                 </label>
-                <div class="grid grid-cols-3 gap-2">
+                <div class="grid grid-cols-3 gap-1.5 sm:gap-2">
                   <button
                     v-for="opcion in severidades"
                     :key="opcion.value"
                     type="button"
-                    class="rounded-xl border px-3 py-2 text-[11px] font-bold transition-colors cursor-pointer"
+                    class="rounded-xl border px-2 sm:px-3 py-2 text-[10px] sm:text-[11px] font-bold transition-colors cursor-pointer"
                     :class="severidadError
                       ? 'border-rose-400 bg-rose-50/60 text-slate-600 dark:border-rose-500 dark:bg-rose-900/10 dark:text-slate-300'
                       : severidad === opcion.value
@@ -789,10 +794,13 @@ onUnmounted(() => {
               </p>
             </div>
 
-            <div class="shrink-0 border-t border-slate-100 dark:border-slate-800 p-4 flex gap-2">
+            <div
+              class="shrink-0 border-t border-slate-100 dark:border-slate-800 p-4 flex flex-col-reverse sm:flex-row gap-2"
+              style="padding-bottom: calc(1rem + env(safe-area-inset-bottom))"
+            >
               <button
                 type="button"
-                class="inline-flex items-center justify-center rounded-xl border-2 border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-800 px-4 py-2.5 text-xs font-bold text-slate-600 dark:text-slate-300 hover:bg-slate-50 dark:hover:bg-slate-700 transition-colors cursor-pointer"
+                class="w-full sm:w-auto inline-flex items-center justify-center rounded-xl border-2 border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-800 px-4 py-2.5 text-xs font-bold text-slate-600 dark:text-slate-300 hover:bg-slate-50 dark:hover:bg-slate-700 transition-colors cursor-pointer"
                 @click="cerrar"
               >
                 Cancelar
@@ -800,7 +808,7 @@ onUnmounted(() => {
               <button
                 type="submit"
                 :disabled="enviando"
-                class="flex-1 inline-flex items-center justify-center gap-2 rounded-xl bg-gradient-to-r from-amber-500 to-orange-600 px-4 py-2.5 text-xs font-bold text-white shadow-md shadow-orange-500/20 hover:opacity-95 disabled:opacity-60 disabled:cursor-not-allowed transition-opacity cursor-pointer"
+                class="w-full sm:flex-1 inline-flex items-center justify-center gap-2 rounded-xl bg-gradient-to-r from-amber-500 to-orange-600 px-4 py-2.5 text-xs font-bold text-white shadow-md shadow-orange-500/20 hover:opacity-95 disabled:opacity-60 disabled:cursor-not-allowed transition-opacity cursor-pointer"
               >
                 <Loader2 v-if="enviando" class="w-4 h-4 animate-spin" />
                 <Send v-else class="w-4 h-4" />
@@ -811,7 +819,7 @@ onUnmounted(() => {
 
           <!-- Historial -->
           <div v-else class="flex-1 flex flex-col min-h-0">
-            <div class="flex-1 overflow-y-auto px-4 sm:px-6 py-4 space-y-3">
+            <div class="flex-1 overflow-y-auto overscroll-contain px-3.5 sm:px-6 py-4 space-y-3">
               <div v-if="cargandoHistorial" class="py-10 flex flex-col items-center justify-center text-slate-400 dark:text-slate-500">
                 <Loader2 class="w-6 h-6 animate-spin mb-2" />
                 <p class="text-xs">Cargando tus reportes…</p>
@@ -844,22 +852,22 @@ onUnmounted(() => {
                   :key="reporte.id"
                   class="rounded-xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-950/40 p-3.5"
                 >
-                <div class="flex items-start justify-between gap-2">
-                  <div class="flex items-start gap-2.5 min-w-0">
-                    <div class="w-8 h-8 rounded-lg bg-slate-100 dark:bg-slate-800 flex items-center justify-center shrink-0">
-                      <component :is="tipoIconos[reporte.tipo]" class="w-4 h-4 text-slate-500 dark:text-slate-400" />
+                <div class="flex flex-wrap items-start justify-between gap-2">
+                  <div class="flex flex-1 items-start gap-2 min-w-0">
+                    <div class="w-7 h-7 sm:w-8 sm:h-8 rounded-lg bg-slate-100 dark:bg-slate-800 flex items-center justify-center shrink-0">
+                      <component :is="tipoIconos[reporte.tipo]" class="w-3.5 h-3.5 sm:w-4 sm:h-4 text-slate-500 dark:text-slate-400" />
                     </div>
                     <div class="min-w-0">
-                      <p class="text-xs font-bold text-slate-800 dark:text-slate-100 leading-snug">
+                      <p class="text-[11px] sm:text-xs font-bold text-slate-800 dark:text-slate-100 leading-snug break-words">
                         {{ reporte.asunto }}
                       </p>
-                      <p class="text-[10px] text-slate-400 dark:text-slate-500 mt-0.5">
+                      <p class="text-[9px] sm:text-[10px] text-slate-400 dark:text-slate-500 mt-0.5 break-words">
                         {{ tipoLabels[reporte.tipo] }} · {{ formatFecha(reporte.fecha_creacion) }} · {{ ticket(reporte.id) }}
                       </p>
                     </div>
                   </div>
                   <span
-                    class="inline-flex items-center gap-1.5 rounded-full border px-2 py-0.5 text-[9px] font-black uppercase tracking-wide shrink-0"
+                    class="inline-flex items-center gap-1 sm:gap-1.5 rounded-full border px-1.5 sm:px-2 py-0.5 text-[8px] sm:text-[9px] font-black uppercase tracking-wide shrink-0 whitespace-nowrap"
                     :class="estadoConfig[reporte.estado].badge"
                   >
                     <span class="w-1.5 h-1.5 rounded-full" :class="estadoConfig[reporte.estado].dot"></span>
@@ -867,7 +875,7 @@ onUnmounted(() => {
                   </span>
                 </div>
 
-                <p class="text-[11px] text-slate-500 dark:text-slate-400 leading-relaxed mt-2.5 line-clamp-3">
+                <p class="text-[10px] sm:text-[11px] text-slate-500 dark:text-slate-400 leading-relaxed mt-2.5 line-clamp-3 break-words">
                   {{ reporte.descripcion }}
                 </p>
 
@@ -877,7 +885,7 @@ onUnmounted(() => {
                     :key="adjunto.id"
                     type="button"
                     :disabled="descargandoId === adjunto.id"
-                    class="inline-flex items-center gap-1 rounded-lg border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800/60 px-2 py-1 text-[9px] font-bold text-slate-500 dark:text-slate-400 hover:border-amber-300 hover:text-amber-600 dark:hover:border-amber-700 dark:hover:text-amber-400 disabled:opacity-60 transition-colors cursor-pointer max-w-[180px]"
+                    class="inline-flex items-center gap-1 rounded-lg border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800/60 px-2 py-1 text-[9px] font-bold text-slate-500 dark:text-slate-400 hover:border-amber-300 hover:text-amber-600 dark:hover:border-amber-700 dark:hover:text-amber-400 disabled:opacity-60 transition-colors cursor-pointer max-w-full min-[360px]:max-w-[180px]"
                     :title="adjunto.nombre_original"
                     @click="descargarAdjunto(adjunto)"
                   >
@@ -899,20 +907,20 @@ onUnmounted(() => {
               </article>
               </template>
 
-              <div v-if="pages > 1" class="flex items-center justify-between pt-1">
+              <div v-if="pages > 1" class="flex items-center justify-between gap-2 pt-1">
                 <button
                   type="button"
                   :disabled="page <= 1"
-                  class="inline-flex items-center gap-1 rounded-lg border border-slate-200 dark:border-slate-700 px-2.5 py-1.5 text-[10px] font-bold text-slate-500 dark:text-slate-400 disabled:opacity-40 disabled:cursor-not-allowed hover:bg-slate-50 dark:hover:bg-slate-800 cursor-pointer"
+                  class="inline-flex items-center gap-1 rounded-lg border border-slate-200 dark:border-slate-700 px-2 sm:px-2.5 py-1.5 text-[9px] sm:text-[10px] font-bold text-slate-500 dark:text-slate-400 disabled:opacity-40 disabled:cursor-not-allowed hover:bg-slate-50 dark:hover:bg-slate-800 cursor-pointer"
                   @click="cambiarPagina(page - 1)"
                 >
                   <ChevronLeft class="w-3.5 h-3.5" /> Anterior
                 </button>
-                <span class="text-[10px] text-slate-400 dark:text-slate-500">{{ page }} / {{ pages }}</span>
+                <span class="text-[9px] sm:text-[10px] text-slate-400 dark:text-slate-500">{{ page }} / {{ pages }}</span>
                 <button
                   type="button"
                   :disabled="page >= pages"
-                  class="inline-flex items-center gap-1 rounded-lg border border-slate-200 dark:border-slate-700 px-2.5 py-1.5 text-[10px] font-bold text-slate-500 dark:text-slate-400 disabled:opacity-40 disabled:cursor-not-allowed hover:bg-slate-50 dark:hover:bg-slate-800 cursor-pointer"
+                  class="inline-flex items-center gap-1 rounded-lg border border-slate-200 dark:border-slate-700 px-2 sm:px-2.5 py-1.5 text-[9px] sm:text-[10px] font-bold text-slate-500 dark:text-slate-400 disabled:opacity-40 disabled:cursor-not-allowed hover:bg-slate-50 dark:hover:bg-slate-800 cursor-pointer"
                   @click="cambiarPagina(page + 1)"
                 >
                   Siguiente <ChevronRight class="w-3.5 h-3.5" />

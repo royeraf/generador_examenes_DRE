@@ -401,25 +401,25 @@ onUnmounted(() => {
       :show-home="true"
     />
 
-    <main class="relative z-10 flex-1 w-full max-w-6xl mx-auto px-4 sm:px-6 py-6 sm:py-8">
+    <main class="relative z-10 flex-1 w-full max-w-6xl mx-auto px-3 sm:px-6 py-4 sm:py-8">
       <!-- Encabezado -->
-      <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-4 mb-6">
-        <div class="flex items-center gap-3">
-          <div class="w-11 h-11 rounded-xl bg-gradient-to-br from-amber-400 to-orange-500 flex items-center justify-center shadow-lg shadow-orange-500/20 shrink-0">
-            <Inbox class="w-5 h-5 text-white" />
+      <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-3 sm:gap-4 mb-5 sm:mb-6">
+        <div class="flex items-center gap-2.5 sm:gap-3">
+          <div class="w-10 h-10 sm:w-11 sm:h-11 rounded-xl bg-gradient-to-br from-amber-400 to-orange-500 flex items-center justify-center shadow-lg shadow-orange-500/20 shrink-0">
+            <Inbox class="w-4 h-4 sm:w-5 sm:h-5 text-white" />
           </div>
           <div>
-            <h1 class="text-lg sm:text-xl font-bold text-slate-900 dark:text-white leading-tight">
+            <h1 class="text-base sm:text-xl font-bold text-slate-900 dark:text-white leading-tight">
               Bandeja de atención
             </h1>
-            <p class="text-[11px] sm:text-xs text-slate-500 dark:text-slate-400">
+            <p class="text-[10px] sm:text-xs text-slate-500 dark:text-slate-400 leading-snug">
               Revisa cada caso, deja una respuesta y cambia su estado.
             </p>
           </div>
         </div>
         <button
           type="button"
-          class="inline-flex items-center justify-center gap-2 self-start sm:self-auto rounded-xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900 px-3.5 py-2.5 text-xs font-bold text-slate-600 dark:text-slate-300 hover:bg-slate-50 dark:hover:bg-slate-800 transition-colors cursor-pointer"
+          class="w-full sm:w-auto inline-flex items-center justify-center gap-2 rounded-xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900 px-3.5 py-2.5 text-xs font-bold text-slate-600 dark:text-slate-300 hover:bg-slate-50 dark:hover:bg-slate-800 transition-colors cursor-pointer"
           :disabled="cargando"
           @click="recargar"
         >
@@ -429,28 +429,28 @@ onUnmounted(() => {
       </div>
 
       <!-- Tarjetas resumen -->
-      <div class="grid grid-cols-2 lg:grid-cols-4 gap-3 mb-5">
+      <div class="grid grid-cols-2 lg:grid-cols-4 gap-2.5 sm:gap-3 mb-4 sm:mb-5">
         <button
           v-for="tarjeta in tarjetas"
           :key="tarjeta.key"
           type="button"
-          class="group relative overflow-hidden rounded-2xl bg-white dark:bg-slate-900 border border-slate-300 dark:border-slate-800 p-4 text-left shadow-sm transition-all hover:shadow-md hover:-translate-y-0.5 cursor-pointer"
+          class="group relative overflow-hidden rounded-2xl bg-white dark:bg-slate-900 border border-slate-300 dark:border-slate-800 p-3 sm:p-4 text-left shadow-sm transition-all hover:shadow-md hover:-translate-y-0.5 cursor-pointer"
           :class="tarjeta.ring"
           @click="tarjeta.key === 'total' ? recargar() : filtrarPorEstado(tarjeta.key)"
         >
           <div class="flex items-start justify-between gap-2">
-            <div class="w-9 h-9 rounded-lg bg-gradient-to-br flex items-center justify-center shadow-sm" :class="tarjeta.color">
-              <component :is="tarjeta.icon" class="w-4 h-4 text-white" />
+            <div class="w-8 h-8 sm:w-9 sm:h-9 rounded-lg bg-gradient-to-br flex items-center justify-center shadow-sm" :class="tarjeta.color">
+              <component :is="tarjeta.icon" class="w-3.5 h-3.5 sm:w-4 sm:h-4 text-white" />
             </div>
             <span
               v-if="tarjeta.key !== 'total' && filtros.estado === tarjeta.key"
-              class="text-[9px] font-black uppercase tracking-wide text-slate-400 dark:text-slate-500"
+              class="text-[8px] sm:text-[9px] font-black uppercase tracking-wide text-slate-400 dark:text-slate-500 text-right"
             >Filtrando</span>
           </div>
-          <p class="mt-3 text-2xl font-black text-slate-900 dark:text-white tabular-nums leading-none">
+          <p class="mt-2.5 sm:mt-3 text-xl sm:text-2xl font-black text-slate-900 dark:text-white tabular-nums leading-none">
             {{ tarjeta.valor }}
           </p>
-          <p class="mt-1 text-[10px] font-bold uppercase tracking-wide text-slate-400 dark:text-slate-500">
+          <p class="mt-1 text-[9px] sm:text-[10px] font-bold uppercase tracking-wide text-slate-400 dark:text-slate-500 leading-tight">
             {{ tarjeta.label }}
           </p>
         </button>
@@ -468,15 +468,15 @@ onUnmounted(() => {
               v-model="filtros.q"
               type="search"
               placeholder="Buscar por asunto, reportante, IE o UGEL…"
-              class="w-full rounded-xl border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-950 pl-9 pr-3 py-2.5 text-xs text-slate-800 dark:text-slate-100 placeholder:text-slate-400 dark:placeholder:text-slate-500 focus:outline-none focus:ring-2 focus:ring-amber-500/50 focus:border-amber-400 transition-colors"
+              class="w-full rounded-xl border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-950 pl-9 pr-3 py-2.5 text-[11px] sm:text-xs text-slate-800 dark:text-slate-100 placeholder:text-slate-400 dark:placeholder:text-slate-500 focus:outline-none focus:ring-2 focus:ring-amber-500/50 focus:border-amber-400 transition-colors"
             />
           </div>
 
-          <div class="grid grid-cols-3 lg:flex gap-2.5">
+          <div class="grid grid-cols-1 min-[420px]:grid-cols-3 lg:flex gap-2 sm:gap-2.5">
             <select
               v-model="filtros.estado"
               aria-label="Filtrar por estado"
-              class="rounded-xl border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-950 px-2.5 py-2.5 text-xs font-semibold text-slate-600 dark:text-slate-300 focus:outline-none focus:ring-2 focus:ring-amber-500/50 focus:border-amber-400"
+              class="w-full min-w-0 rounded-xl border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-950 px-2.5 py-2.5 text-[11px] sm:text-xs font-semibold text-slate-600 dark:text-slate-300 focus:outline-none focus:ring-2 focus:ring-amber-500/50 focus:border-amber-400"
             >
               <option value="">Estado</option>
               <option value="pendiente">Pendiente</option>
@@ -488,7 +488,7 @@ onUnmounted(() => {
             <select
               v-model="filtros.tipo"
               aria-label="Filtrar por tipo"
-              class="rounded-xl border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-950 px-2.5 py-2.5 text-xs font-semibold text-slate-600 dark:text-slate-300 focus:outline-none focus:ring-2 focus:ring-amber-500/50 focus:border-amber-400"
+              class="w-full min-w-0 rounded-xl border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-950 px-2.5 py-2.5 text-[11px] sm:text-xs font-semibold text-slate-600 dark:text-slate-300 focus:outline-none focus:ring-2 focus:ring-amber-500/50 focus:border-amber-400"
             >
               <option value="">Tipo</option>
               <option value="falla_tecnica">Falla técnica</option>
@@ -501,7 +501,7 @@ onUnmounted(() => {
             <select
               v-model="filtros.severidad"
               aria-label="Filtrar por impacto"
-              class="rounded-xl border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-950 px-2.5 py-2.5 text-xs font-semibold text-slate-600 dark:text-slate-300 focus:outline-none focus:ring-2 focus:ring-amber-500/50 focus:border-amber-400"
+              class="w-full min-w-0 rounded-xl border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-950 px-2.5 py-2.5 text-[11px] sm:text-xs font-semibold text-slate-600 dark:text-slate-300 focus:outline-none focus:ring-2 focus:ring-amber-500/50 focus:border-amber-400"
             >
               <option value="">Impacto</option>
               <option value="baja">Bajo</option>
@@ -510,25 +510,25 @@ onUnmounted(() => {
             </select>
           </div>
 
-          <div class="flex gap-2.5">
+          <div class="grid grid-cols-2 gap-2 sm:gap-2.5">
             <input
               v-model="filtros.fecha_desde"
               type="date"
               aria-label="Desde"
-              class="flex-1 rounded-xl border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-950 px-2.5 py-2.5 text-xs text-slate-600 dark:text-slate-300 dark:[color-scheme:dark] focus:outline-none focus:ring-2 focus:ring-amber-500/50 focus:border-amber-400"
+              class="w-full min-w-0 rounded-xl border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-950 px-2.5 py-2.5 text-[11px] sm:text-xs text-slate-600 dark:text-slate-300 dark:[color-scheme:dark] focus:outline-none focus:ring-2 focus:ring-amber-500/50 focus:border-amber-400"
             />
             <input
               v-model="filtros.fecha_hasta"
               type="date"
               aria-label="Hasta"
-              class="flex-1 rounded-xl border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-950 px-2.5 py-2.5 text-xs text-slate-600 dark:text-slate-300 dark:[color-scheme:dark] focus:outline-none focus:ring-2 focus:ring-amber-500/50 focus:border-amber-400"
+              class="w-full min-w-0 rounded-xl border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-950 px-2.5 py-2.5 text-[11px] sm:text-xs text-slate-600 dark:text-slate-300 dark:[color-scheme:dark] focus:outline-none focus:ring-2 focus:ring-amber-500/50 focus:border-amber-400"
             />
           </div>
 
-          <div class="flex gap-2">
+          <div class="flex flex-col min-[380px]:flex-row gap-2">
             <button
               type="submit"
-              class="flex-1 lg:flex-none inline-flex items-center justify-center gap-1.5 rounded-xl bg-gradient-to-r from-amber-500 to-orange-600 px-4 py-2.5 text-xs font-bold text-white shadow-md shadow-orange-500/20 hover:opacity-95 transition-opacity cursor-pointer"
+              class="w-full min-[380px]:w-auto min-[380px]:flex-1 lg:flex-none inline-flex items-center justify-center gap-1.5 rounded-xl bg-gradient-to-r from-amber-500 to-orange-600 px-4 py-2.5 text-xs font-bold text-white shadow-md shadow-orange-500/20 hover:opacity-95 transition-opacity cursor-pointer"
             >
               <Filter class="w-3.5 h-3.5" />
               Filtrar
@@ -536,7 +536,7 @@ onUnmounted(() => {
             <button
               v-if="hayFiltros"
               type="button"
-              class="inline-flex items-center justify-center gap-1.5 rounded-xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-800 px-3 py-2.5 text-xs font-bold text-slate-500 dark:text-slate-400 hover:bg-slate-50 dark:hover:bg-slate-700 transition-colors cursor-pointer"
+              class="w-full min-[380px]:w-auto inline-flex items-center justify-center gap-1.5 rounded-xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-800 px-3 py-2.5 text-xs font-bold text-slate-500 dark:text-slate-400 hover:bg-slate-50 dark:hover:bg-slate-700 transition-colors cursor-pointer"
               @click="limpiarFiltros"
             >
               <X class="w-3.5 h-3.5" />
@@ -587,35 +587,35 @@ onUnmounted(() => {
         >
           <div class="absolute inset-y-0 left-0 w-1" :class="severidadConfig[reporte.severidad].bar"></div>
 
-          <div class="p-4 sm:p-5 pl-5 sm:pl-6">
-            <div class="flex items-start justify-between gap-3">
-              <div class="flex items-start gap-3 min-w-0">
-                <div class="w-10 h-10 rounded-xl bg-gradient-to-br from-slate-100 to-slate-200 dark:from-slate-800 dark:to-slate-700 flex items-center justify-center shrink-0 text-xs font-black text-slate-500 dark:text-slate-300">
+          <div class="p-3.5 sm:p-5 pl-4 sm:pl-6">
+            <div class="flex items-start justify-between gap-2 sm:gap-3">
+              <div class="flex items-start gap-2.5 sm:gap-3 min-w-0">
+                <div class="w-9 h-9 sm:w-10 sm:h-10 rounded-xl bg-gradient-to-br from-slate-100 to-slate-200 dark:from-slate-800 dark:to-slate-700 flex items-center justify-center shrink-0 text-[11px] sm:text-xs font-black text-slate-500 dark:text-slate-300">
                   {{ iniciales(reporte) }}
                 </div>
                 <div class="min-w-0">
                   <div class="flex flex-wrap items-center gap-x-2 gap-y-1">
-                    <p class="text-xs font-bold text-slate-800 dark:text-slate-100 truncate">
+                    <p class="text-[11px] sm:text-xs font-bold text-slate-800 dark:text-slate-100 truncate max-w-full">
                       {{ reporte.reportante_nombre || 'Usuario sin nombre' }}
                     </p>
-                    <span class="text-[9px] font-black uppercase tracking-wide rounded-full bg-slate-100 dark:bg-slate-800 text-slate-500 dark:text-slate-400 px-1.5 py-0.5">
+                    <span class="text-[8px] sm:text-[9px] font-black uppercase tracking-wide rounded-full bg-slate-100 dark:bg-slate-800 text-slate-500 dark:text-slate-400 px-1.5 py-0.5">
                       {{ rolLabel(reporte.reportante_rol) }}
                     </span>
                   </div>
-                  <p class="flex flex-wrap items-center gap-x-2.5 gap-y-0.5 text-[10px] text-slate-400 dark:text-slate-500 mt-1">
+                  <p class="flex flex-wrap items-center gap-x-2.5 gap-y-0.5 text-[9px] sm:text-[10px] text-slate-400 dark:text-slate-500 mt-1">
                     <span v-if="reporte.reportante_identificador">DNI / Código: {{ reporte.reportante_identificador }}</span>
-                    <span v-if="reporte.ie_nombre" class="inline-flex items-center gap-1">
-                      <Building2 class="w-3 h-3" />{{ reporte.ie_nombre }}
+                    <span v-if="reporte.ie_nombre" class="inline-flex items-center gap-1 min-w-0">
+                      <Building2 class="w-3 h-3 shrink-0" /><span class="truncate">{{ reporte.ie_nombre }}</span>
                     </span>
-                    <span v-if="reporte.ugel_nombre" class="inline-flex items-center gap-1">
-                      <MapPin class="w-3 h-3" />{{ reporte.ugel_nombre }}
+                    <span v-if="reporte.ugel_nombre" class="inline-flex items-center gap-1 min-w-0">
+                      <MapPin class="w-3 h-3 shrink-0" /><span class="truncate">{{ reporte.ugel_nombre }}</span>
                     </span>
                   </p>
                 </div>
               </div>
 
               <span
-                class="inline-flex items-center gap-1.5 rounded-full border px-2.5 py-0.5 text-[9px] font-black uppercase tracking-wide shrink-0"
+                class="inline-flex items-center gap-1 sm:gap-1.5 rounded-full border px-2 sm:px-2.5 py-0.5 text-[8px] sm:text-[9px] font-black uppercase tracking-wide shrink-0 whitespace-nowrap"
                 :class="estadoConfig[reporte.estado].badge"
               >
                 <span class="w-1.5 h-1.5 rounded-full" :class="estadoConfig[reporte.estado].dot"></span>
@@ -634,10 +634,10 @@ onUnmounted(() => {
                 </span>
                 <span class="text-[10px] text-slate-400 dark:text-slate-500">· {{ ticket(reporte.id) }}</span>
               </div>
-              <h2 class="text-sm font-bold text-slate-800 dark:text-white leading-snug">
+              <h2 class="text-[13px] sm:text-sm font-bold text-slate-800 dark:text-white leading-snug">
                 {{ reporte.asunto }}
               </h2>
-              <p class="text-xs text-slate-500 dark:text-slate-400 leading-relaxed mt-1 whitespace-pre-line">
+              <p class="text-[11px] sm:text-xs text-slate-500 dark:text-slate-400 leading-relaxed mt-1 whitespace-pre-line break-words">
                 {{ reporte.descripcion }}
               </p>
               <div v-if="reporte.adjuntos?.length" class="mt-2 flex flex-wrap gap-1.5">
@@ -646,30 +646,30 @@ onUnmounted(() => {
                   :key="adjunto.id"
                   type="button"
                   :disabled="descargandoId === adjunto.id"
-                  class="inline-flex items-center gap-1 rounded-lg border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800/60 px-2 py-1 text-[9px] font-bold text-slate-500 dark:text-slate-400 hover:border-amber-300 hover:text-amber-600 dark:hover:border-amber-700 dark:hover:text-amber-400 disabled:opacity-60 transition-colors cursor-pointer max-w-[200px]"
+                  class="inline-flex items-center gap-1 rounded-lg border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800/60 px-2 py-1 text-[9px] font-bold text-slate-500 dark:text-slate-400 hover:border-amber-300 hover:text-amber-600 dark:hover:border-amber-700 dark:hover:text-amber-400 disabled:opacity-60 transition-colors cursor-pointer max-w-full sm:max-w-[200px]"
                   :title="adjunto.nombre_original"
                   @click="descargarAdjunto(adjunto)"
                 >
                   <Loader2 v-if="descargandoId === adjunto.id" class="w-3 h-3 animate-spin shrink-0" />
                   <Download v-else class="w-3 h-3 shrink-0" />
                   <span class="truncate">{{ adjunto.nombre_original }}</span>
-                  <span class="opacity-60 shrink-0">· {{ tamanoLegible(adjunto.tamano) }}</span>
+                  <span class="opacity-60 shrink-0 hidden min-[360px]:inline">· {{ tamanoLegible(adjunto.tamano) }}</span>
                 </button>
               </div>
             </div>
 
-            <div class="mt-3 flex flex-wrap items-center gap-x-4 gap-y-1.5 text-[10px] text-slate-400 dark:text-slate-500">
+            <div class="mt-3 flex flex-wrap items-center gap-x-4 gap-y-1.5 text-[9px] sm:text-[10px] text-slate-400 dark:text-slate-500">
               <span class="inline-flex items-center gap-1">
                 <CalendarDays class="w-3 h-3" />
                 {{ formatFecha(reporte.fecha_creacion) }}
               </span>
               <span v-if="reporte.ruta" class="inline-flex items-center gap-1 min-w-0">
                 <Monitor class="w-3 h-3 shrink-0" />
-                <span class="truncate max-w-[180px]">{{ reporte.ruta }}</span>
+                <span class="truncate max-w-[140px] sm:max-w-[180px]">{{ reporte.ruta }}</span>
               </span>
-              <span v-if="reporte.contacto" class="inline-flex items-center gap-1">
-                <UserRound class="w-3 h-3" />
-                {{ reporte.contacto }}
+              <span v-if="reporte.contacto" class="inline-flex items-center gap-1 min-w-0">
+                <UserRound class="w-3 h-3 shrink-0" />
+                <span class="truncate max-w-[160px] sm:max-w-none">{{ reporte.contacto }}</span>
               </span>
             </div>
 
@@ -686,10 +686,10 @@ onUnmounted(() => {
               </p>
             </div>
 
-            <div class="mt-3 flex justify-end">
+            <div class="mt-3 flex justify-stretch sm:justify-end">
               <button
                 type="button"
-                class="inline-flex items-center gap-1.5 rounded-xl bg-gradient-to-r from-amber-500 to-orange-600 px-3.5 py-2 text-[11px] font-bold text-white shadow-sm shadow-orange-500/20 hover:opacity-95 transition-opacity cursor-pointer"
+                class="w-full sm:w-auto inline-flex items-center justify-center gap-1.5 rounded-xl bg-gradient-to-r from-amber-500 to-orange-600 px-3.5 py-2.5 sm:py-2 text-[11px] font-bold text-white shadow-sm shadow-orange-500/20 hover:opacity-95 transition-opacity cursor-pointer"
                 @click="abrirAtencion(reporte)"
               >
                 <Send class="w-3.5 h-3.5" />
@@ -701,21 +701,21 @@ onUnmounted(() => {
       </div>
 
       <!-- Paginación -->
-      <div v-if="pages > 1" class="flex items-center justify-between gap-3 mt-5">
+      <div v-if="pages > 1" class="flex items-center justify-between gap-2 sm:gap-3 mt-4 sm:mt-5">
         <button
           type="button"
           :disabled="page <= 1 || cargandoLista"
-          class="inline-flex items-center gap-1.5 rounded-xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900 px-3 py-2 text-[11px] font-bold text-slate-500 dark:text-slate-400 disabled:opacity-40 disabled:cursor-not-allowed hover:bg-slate-50 dark:hover:bg-slate-800 transition-colors cursor-pointer"
+          class="inline-flex items-center gap-1 sm:gap-1.5 rounded-xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900 px-2.5 sm:px-3 py-2 text-[10px] sm:text-[11px] font-bold text-slate-500 dark:text-slate-400 disabled:opacity-40 disabled:cursor-not-allowed hover:bg-slate-50 dark:hover:bg-slate-800 transition-colors cursor-pointer"
           @click="cargarLista(page - 1)"
         >
           <ChevronLeft class="w-4 h-4" />
           Anterior
         </button>
-        <span class="text-[11px] text-slate-400 dark:text-slate-500">{{ page }} / {{ pages }}</span>
+        <span class="text-[10px] sm:text-[11px] text-slate-400 dark:text-slate-500">{{ page }} / {{ pages }}</span>
         <button
           type="button"
           :disabled="page >= pages || cargandoLista"
-          class="inline-flex items-center gap-1.5 rounded-xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900 px-3 py-2 text-[11px] font-bold text-slate-500 dark:text-slate-400 disabled:opacity-40 disabled:cursor-not-allowed hover:bg-slate-50 dark:hover:bg-slate-800 transition-colors cursor-pointer"
+          class="inline-flex items-center gap-1 sm:gap-1.5 rounded-xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900 px-2.5 sm:px-3 py-2 text-[10px] sm:text-[11px] font-bold text-slate-500 dark:text-slate-400 disabled:opacity-40 disabled:cursor-not-allowed hover:bg-slate-50 dark:hover:bg-slate-800 transition-colors cursor-pointer"
           @click="cargarLista(page + 1)"
         >
           Siguiente
@@ -758,17 +758,17 @@ onUnmounted(() => {
           aria-modal="true"
           aria-labelledby="atencion-titulo"
         >
-          <div class="w-full sm:max-w-lg bg-white dark:bg-slate-900 rounded-t-[2rem] sm:rounded-2xl border-t sm:border border-slate-200 dark:border-slate-800 shadow-2xl flex flex-col max-h-[92vh] sm:max-h-[85vh] overflow-hidden">
+          <div class="w-full sm:max-w-lg bg-white dark:bg-slate-900 rounded-t-[2rem] sm:rounded-2xl border-t sm:border border-slate-200 dark:border-slate-800 shadow-2xl flex flex-col max-h-[92dvh] sm:max-h-[85vh] overflow-hidden">
             <div class="py-3 flex justify-center shrink-0 cursor-pointer sm:hidden" @click="cerrarAtencion">
               <div class="w-12 h-1.5 bg-slate-300 dark:bg-slate-700 rounded-full"></div>
             </div>
 
-            <div class="px-5 sm:px-6 pb-4 sm:pt-6 border-b border-slate-100 dark:border-slate-800 flex items-start justify-between gap-3 shrink-0">
+            <div class="px-4 sm:px-6 pb-3 sm:pb-4 sm:pt-6 border-b border-slate-100 dark:border-slate-800 flex items-start justify-between gap-2.5 sm:gap-3 shrink-0">
               <div class="min-w-0">
-                <p class="text-[10px] font-black uppercase tracking-widest text-amber-600 dark:text-amber-400">
+                <p class="text-[9px] sm:text-[10px] font-black uppercase tracking-widest text-amber-600 dark:text-amber-400">
                   {{ ticket(seleccionado.id) }} · {{ tipoLabels[seleccionado.tipo] }}
                 </p>
-                <h3 id="atencion-titulo" class="text-sm font-bold text-slate-900 dark:text-white mt-0.5 leading-snug">
+                <h3 id="atencion-titulo" class="text-[13px] sm:text-sm font-bold text-slate-900 dark:text-white mt-0.5 leading-snug break-words">
                   {{ seleccionado.asunto }}
                 </h3>
               </div>
@@ -782,25 +782,25 @@ onUnmounted(() => {
               </button>
             </div>
 
-            <div class="flex-1 overflow-y-auto px-5 sm:px-6 py-4 space-y-4">
+            <div class="flex-1 overflow-y-auto overscroll-contain px-4 sm:px-6 py-4 space-y-4">
               <div class="rounded-xl border border-slate-200 dark:border-slate-800 bg-slate-50 dark:bg-slate-950/60 p-3">
-                <div class="flex items-center justify-between gap-2">
-                  <p class="text-xs font-bold text-slate-800 dark:text-slate-100">
+                <div class="flex flex-wrap items-center gap-x-2 gap-y-1 justify-between">
+                  <p class="text-[11px] sm:text-xs font-bold text-slate-800 dark:text-slate-100 break-words">
                     {{ seleccionado.reportante_nombre || 'Usuario sin nombre' }}
                   </p>
-                  <span class="text-[9px] font-black uppercase tracking-wide text-slate-500 dark:text-slate-400">
+                  <span class="text-[8px] sm:text-[9px] font-black uppercase tracking-wide text-slate-500 dark:text-slate-400">
                     {{ rolLabel(seleccionado.reportante_rol) }}
                   </span>
                 </div>
-                <p class="text-[10px] text-slate-400 dark:text-slate-500 mt-1">
+                <p class="text-[10px] text-slate-400 dark:text-slate-500 mt-1 break-words">
                   <span v-if="seleccionado.reportante_identificador">DNI / Código: {{ seleccionado.reportante_identificador }} · </span>
                   {{ formatFecha(seleccionado.fecha_creacion) }}
                 </p>
-                <p v-if="seleccionado.ie_nombre || seleccionado.ugel_nombre" class="text-[10px] text-slate-400 dark:text-slate-500 mt-1">
+                <p v-if="seleccionado.ie_nombre || seleccionado.ugel_nombre" class="text-[10px] text-slate-400 dark:text-slate-500 mt-1 break-words">
                   {{ seleccionado.ie_nombre || 'Sin IE' }}
                   <span v-if="seleccionado.ugel_nombre"> · {{ seleccionado.ugel_nombre }}</span>
                 </p>
-                <p v-if="seleccionado.contacto" class="text-[10px] text-slate-400 dark:text-slate-500 mt-1">
+                <p v-if="seleccionado.contacto" class="text-[10px] text-slate-400 dark:text-slate-500 mt-1 break-all">
                   Contacto: {{ seleccionado.contacto }}
                 </p>
               </div>
@@ -809,7 +809,7 @@ onUnmounted(() => {
                 <p class="text-[10px] font-black uppercase tracking-wide text-slate-400 dark:text-slate-500 mb-1">
                   Descripción del usuario
                 </p>
-                <p class="text-xs text-slate-600 dark:text-slate-300 leading-relaxed whitespace-pre-line">
+                <p class="text-[11px] sm:text-xs text-slate-600 dark:text-slate-300 leading-relaxed whitespace-pre-line break-words">
                   {{ seleccionado.descripcion }}
                 </p>
               </div>
@@ -847,9 +847,9 @@ onUnmounted(() => {
                   <Monitor class="w-3 h-3" />
                   {{ seleccionado.ruta || 'Pantalla no registrada' }}
                 </span>
-                <span v-if="seleccionado.navegador" class="inline-flex items-center gap-1">
-                  <UserRound class="w-3 h-3" />
-                  <span class="truncate max-w-[240px]">{{ seleccionado.navegador }}</span>
+                <span v-if="seleccionado.navegador" class="inline-flex items-center gap-1 min-w-0">
+                  <UserRound class="w-3 h-3 shrink-0" />
+                  <span class="truncate max-w-[180px] sm:max-w-[240px]">{{ seleccionado.navegador }}</span>
                 </span>
               </div>
 
@@ -904,10 +904,13 @@ onUnmounted(() => {
               </div>
             </div>
 
-            <div class="shrink-0 border-t border-slate-100 dark:border-slate-800 p-4 flex gap-2">
+            <div
+              class="shrink-0 border-t border-slate-100 dark:border-slate-800 p-4 flex flex-col-reverse sm:flex-row gap-2"
+              style="padding-bottom: calc(1rem + env(safe-area-inset-bottom))"
+            >
               <button
                 type="button"
-                class="inline-flex items-center justify-center rounded-xl border-2 border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-800 px-4 py-2.5 text-xs font-bold text-slate-600 dark:text-slate-300 hover:bg-slate-50 dark:hover:bg-slate-700 transition-colors cursor-pointer"
+                class="w-full sm:w-auto inline-flex items-center justify-center rounded-xl border-2 border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-800 px-4 py-2.5 text-xs font-bold text-slate-600 dark:text-slate-300 hover:bg-slate-50 dark:hover:bg-slate-700 transition-colors cursor-pointer"
                 @click="cerrarAtencion"
               >
                 Cancelar
@@ -915,7 +918,7 @@ onUnmounted(() => {
               <button
                 type="button"
                 :disabled="guardando"
-                class="flex-1 inline-flex items-center justify-center gap-2 rounded-xl bg-gradient-to-r from-amber-500 to-orange-600 px-4 py-2.5 text-xs font-bold text-white shadow-md shadow-orange-500/20 hover:opacity-95 disabled:opacity-60 disabled:cursor-not-allowed transition-opacity cursor-pointer"
+                class="w-full sm:flex-1 inline-flex items-center justify-center gap-2 rounded-xl bg-gradient-to-r from-amber-500 to-orange-600 px-4 py-2.5 text-xs font-bold text-white shadow-md shadow-orange-500/20 hover:opacity-95 disabled:opacity-60 disabled:cursor-not-allowed transition-opacity cursor-pointer"
                 @click="guardarAtencion"
               >
                 <Loader2 v-if="guardando" class="w-4 h-4 animate-spin" />

@@ -363,7 +363,7 @@ const onDragEnd = () => {
         </section>
 
         <!-- Gestión -->
-        <section v-if="hasManagement" class="space-y-2 w-full max-w-[340px]">
+        <section v-if="hasManagement" class="space-y-2 w-full">
           <div class="flex items-center justify-between gap-2 mb-3">
             <div class="flex items-center gap-1.5">
               <LayoutGrid class="w-3.5 h-3.5 text-slate-400" />
@@ -453,11 +453,13 @@ const onDragEnd = () => {
               <div
                 v-if="!isReorganizing"
                 role="tooltip"
-                class="pointer-events-none absolute left-1/2 top-full z-30 mt-2 w-max max-w-[180px] -translate-x-1/2 translate-y-1 rounded-lg bg-slate-800 px-2.5 py-1.5 text-center text-[10px] font-semibold leading-snug text-white opacity-0 shadow-lg shadow-slate-900/25 ring-1 ring-black/5 transition-all duration-150 group-hover:translate-y-0 group-hover:opacity-100 dark:bg-slate-700 dark:text-slate-100"
+                class="pointer-events-none absolute top-full z-30 mt-2 hidden w-max max-w-[180px] translate-y-1 rounded-lg bg-slate-800 px-2.5 py-1.5 text-center text-[10px] font-semibold leading-snug text-white opacity-0 shadow-lg shadow-slate-900/25 ring-1 ring-black/5 transition-all duration-150 group-hover:translate-y-0 group-hover:opacity-100 sm:block dark:bg-slate-700 dark:text-slate-100"
+                :class="i % 3 === 0 ? 'left-0' : i % 3 === 2 ? 'right-0' : 'left-1/2 -translate-x-1/2'"
               >
                 {{ item.sub }}
                 <span
-                  class="absolute bottom-full left-1/2 -ml-1 h-2 w-2 -translate-y-1 rotate-45 bg-slate-800 dark:bg-slate-700"></span>
+                  class="absolute bottom-full h-2 w-2 -translate-y-1 rotate-45 bg-slate-800 dark:bg-slate-700"
+                  :class="i % 3 === 0 ? 'left-[43px]' : i % 3 === 2 ? 'right-[43px]' : 'left-1/2 -ml-1'"></span>
               </div>
             </div>
           </div>
