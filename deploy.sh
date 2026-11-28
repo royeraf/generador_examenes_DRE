@@ -7,14 +7,26 @@
 # ~/sieva.drehuanuco.gob.pe -> ~/sieva/web mantienen compatibilidad
 # con systemd, cPanel y comandos históricos.
 
-BASE="$HOME/sieva"
-REPO="$BASE/app"
+# Rutas derivadas de la ubicación real del script (resuelve symlinks),
+# para funcionar con cualquier usuario: ~/sieva_repo, ~/sieva/app, etc.
+SCRIPT_PATH="$(readlink -f "${BASH_SOURCE[0]}")"
+REPO="$(dirname "$SCRIPT_PATH")"
+BASE="$(dirname "$REPO")"
 WEB="$BASE/web"
 FRONTEND="$REPO/frontend"
 BACKEND="$REPO/backend"
 
 fail() { echo "Error: $1"; exit 1; }
 
+# Validaciones previas: mensajes claros en lugar de fallar a mitad del deploy
+[ -d "$REPO/.git" ] || fail "no encuentro el repositorio git en $REPO"
+[ -d "$WEB" ] || fail "no encuentro el directorio web en $WEB"
+[ -w "$REPO/.git" ] || fail "sin permisos de escritura en $REPO — ejecuta el deploy como el dueño del repo (drehua5)"
+[ -w "$WEB" ] || fail "sin permisos de escritura en $WEB — revisa el dueño/grupo del docroot"
+command -v pnpm >/dev/null 2>&1 || fail "pnpm no está instalado para el usuario $(whoami)"
+
+echo ">>> Repositorio: $REPO"
+echo ">>> Web:        $WEB"
 echo ">>> Pulling latest changes..."
 cd "$REPO" && git pull --ff-only || fail "git pull falló"
 
