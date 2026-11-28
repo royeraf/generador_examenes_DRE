@@ -97,7 +97,7 @@ echo "    bloque ws     en el vhost: $(grep -cE 'location[[:space:]]+\^~[[:space
 echo "    worker_connections:        $(nginx -T 2>/dev/null | grep -m1 -E '^\s*worker_connections' | tr -s ' ' || echo 'n/a')"
 echo "    procesos gunicorn:         $(pgrep -c -f 'bin/gunicorn' 2>/dev/null || echo '?')"
 
-CODIGO=$(curl -sk -A "Mozilla/5.0" --max-time 10 -o /dev/null -w "%{http_code}" \
+CODIGO=$(curl -sk --http1.1 -A "Mozilla/5.0" --max-time 10 -o /dev/null -w "%{http_code}" \
     -H "Connection: Upgrade" \
     -H "Upgrade: websocket" \
     -H "Sec-WebSocket-Version: 13" \
@@ -108,6 +108,9 @@ if [ "$CODIGO" = "101" ]; then
     ok "handshake WebSocket por nginx: HTTP 101 (upgrade correcto)"
 elif [ "$CODIGO" = "403" ]; then
     fail "handshake 403: el vhost está mandando Connection vacío. Revisa el bloque ws y recarga nginx."
+elif [ "$CODIGO" = "404" ]; then
+    warn "handshake 404: nginx está sirviendo la petición como HTTP normal."
+    warn "Suele ser curl negociando HTTP/2 (prohibido por HTTP/2). Repite con --http1.1."
 else
     warn "handshake devolvió HTTP $CODIGO (101 esperado). Revisa: nginx -T | grep -A12 realtime/ws"
 fi
