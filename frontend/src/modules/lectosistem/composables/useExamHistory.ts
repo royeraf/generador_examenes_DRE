@@ -46,6 +46,9 @@ export function useExamHistory() {
             grado_nombre: gradoLabel,
             nivel_dificultad: params?.nivel_dificultad || 'intermedio',
             modelo_ia: params?.modelo || 'gemini',
+            tema: resultado.examen.tema ?? null,
+            autor: resultado.examen.autor ?? null,
+            fuente: resultado.examen.fuente ?? null,
             saludo: resultado.saludo,
             instrucciones: resultado.examen.instrucciones,
             lectura: resultado.examen.lectura,
@@ -86,6 +89,9 @@ export function useExamHistory() {
                         instrucciones: ex.instrucciones,
                         lectura: ex.lectura,
                         lecturas: ex.lecturas,
+                        tema: ex.tema,
+                        autor: ex.autor,
+                        fuente: ex.fuente,
                         preguntas: ex.preguntas,
                         tabla_respuestas: ex.tabla_respuestas
                     }

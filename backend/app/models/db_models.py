@@ -326,6 +326,10 @@ class ExamenLectura(Base):
     grado_nombre = Column(String(100), nullable=True)
     nivel_dificultad = Column(String(50), nullable=True)
     modelo_ia = Column(String(50), nullable=True)
+    # Origen de la lectura generada con IA (tema, autor y fuente).
+    tema = Column(String(300), nullable=True)
+    autor = Column(String(200), nullable=True)
+    fuente = Column(String(300), nullable=True)
 
     saludo = Column(Text, nullable=True)
     instrucciones = Column(Text, nullable=True)
@@ -574,6 +578,9 @@ class TextoExamen(Base):
     orden = Column(Integer, nullable=False)
     titulo = Column(String(300), nullable=True)
     texto = Column(Text, nullable=False)
+    # Origen de la lectura cuando el docente sube sus propios textos.
+    autor = Column(String(200), nullable=True)
+    fuente = Column(String(300), nullable=True)
 
     __table_args__ = (
         CheckConstraint(

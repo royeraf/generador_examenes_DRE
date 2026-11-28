@@ -1,5 +1,5 @@
 import { ref, shallowRef, watch, computed } from 'vue';
-import type { Examen, DesempenoItem, Grado, NivelLogro, FilesMetadata } from '../../../shared/types';
+import type { Examen, DesempenoItem, Grado, NivelLogro, FilesMetadata, LecturaExamen } from '../../../shared/types';
 import desempenosService from '../../../shared/services/api';
 import { NIVELES_DIFICULTAD } from '../../../shared/constants/niveles';
 import { useBaseExam } from '../../../shared/composables/useBaseExam';
@@ -11,6 +11,8 @@ export interface TextoBaseItem {
   id: number;
   titulo: string;
   texto: string;
+  autor: string;
+  fuente: string;
   uploadingFile: boolean;
   uploadError: string | null;
   filesMetadata: FilesMetadata | null;
@@ -27,8 +29,26 @@ export interface TextosBaseStatus {
 
 const TEXTOS_STORAGE_KEY = 'lectosistem_textos_base';
 const USE_TEXTO_STORAGE_KEY = 'lectosistem_use_texto_base';
+const ORIGEN_IA_STORAGE_KEY = 'lectosistem_origen_ia';
 
-type PersistedTexto = Pick<TextoBaseItem, 'titulo' | 'texto' | 'filesMetadata'>;
+type PersistedTexto = Pick<TextoBaseItem, 'titulo' | 'texto' | 'autor' | 'fuente' | 'filesMetadata'>;
+
+interface OrigenIa {
+  tema: string;
+}
+
+function loadOrigenIa(): OrigenIa {
+  try {
+    const raw = localStorage.getItem(ORIGEN_IA_STORAGE_KEY);
+    if (!raw) return { tema: '' };
+    const parsed = JSON.parse(raw);
+    return {
+      tema: typeof parsed?.tema === 'string' ? parsed.tema : '',
+    };
+  } catch {
+    return { tema: '' };
+  }
+}
 
 function loadTextosFromStorage(makeTexto: () => TextoBaseItem): TextoBaseItem[] {
   try {
@@ -40,6 +60,8 @@ function loadTextosFromStorage(makeTexto: () => TextoBaseItem): TextoBaseItem[] 
       ...makeTexto(),
       titulo: p.titulo ?? '',
       texto: p.texto ?? '',
+      autor: typeof p.autor === 'string' ? p.autor : '',
+      fuente: typeof p.fuente === 'string' ? p.fuente : '',
       // Estado guardado por versiones anteriores/corrupto: si `archivos` no es
       // un array, se descarta para evitar leer `.archivos.length` sobre undefined.
       filesMetadata: p.filesMetadata && Array.isArray(p.filesMetadata.archivos) ? p.filesMetadata : null,
@@ -96,14 +118,29 @@ export function useLectoSistem() {
   const cantidadCritico = shallowRef(1);
   const useTextoBase = shallowRef(localStorage.getItem(USE_TEXTO_STORAGE_KEY) === 'true');
 
+  // Tema de la lectura generada con IA. Se persiste para que el docente no
+  // tenga que volver a escribirlo en cada generación.
+  const origenIaGuardado = loadOrigenIa();
+  const temaLectura = ref(origenIaGuardado.tema);
+
+  watch(temaLectura, (tema) => {
+    localStorage.setItem(ORIGEN_IA_STORAGE_KEY, JSON.stringify({ tema }));
+  });
+
   let _nextTextoId = 1;
-  const _makeTexto = (): TextoBaseItem => ({ id: _nextTextoId++, titulo: '', texto: '', uploadingFile: false, uploadError: null, filesMetadata: null });
+  const _makeTexto = (): TextoBaseItem => ({ id: _nextTextoId++, titulo: '', texto: '', autor: '', fuente: '', uploadingFile: false, uploadError: null, filesMetadata: null });
   const textosBase = ref<TextoBaseItem[]>(loadTextosFromStorage(_makeTexto));
   // Sincronizar _nextTextoId con los IDs ya asignados al cargar
   _nextTextoId = textosBase.value.length + 1;
 
   watch(textosBase, (val) => {
-    const toSave: PersistedTexto[] = val.map(t => ({ titulo: t.titulo, texto: t.texto, filesMetadata: t.filesMetadata }));
+    const toSave: PersistedTexto[] = val.map(t => ({
+      titulo: t.titulo,
+      texto: t.texto,
+      autor: t.autor,
+      fuente: t.fuente,
+      filesMetadata: t.filesMetadata,
+    }));
     localStorage.setItem(TEXTOS_STORAGE_KEY, JSON.stringify(toSave));
   }, { deep: true });
 
@@ -139,7 +176,7 @@ export function useLectoSistem() {
     desempenos_usados: string;
     saludo: string;
     examen: Examen;
-    lecturas?: { titulo: string; texto: string }[];
+    lecturas?: LecturaExamen[];
     total_preguntas: number;
     advertencias_calidad?: string[];
   } | null>(null);
@@ -386,8 +423,14 @@ export function useLectoSistem() {
         nivel_dificultad: selectedNivelDificultad.value,
         tipo_textual: selectedTipoTextual.value || undefined,
         formato_textual: selectedFormatoTextual.value || undefined,
+        tema: useTextoBase.value ? undefined : (temaLectura.value.trim() || undefined),
         textos_base: useTextoBase.value
-          ? textosBase.value.filter(t => t.texto.trim()).map(t => ({ titulo: t.titulo.trim(), texto: t.texto.trim() }))
+          ? textosBase.value.filter(t => t.texto.trim()).map(t => ({
+              titulo: t.titulo.trim(),
+              texto: t.texto.trim(),
+              autor: t.autor.trim(),
+              fuente: t.fuente.trim(),
+            }))
           : undefined
       });
     } catch (e: any) {
@@ -448,6 +491,7 @@ export function useLectoSistem() {
     selectedFormatoTextual,
     tipoTextualOptions,
     formatoTextualOptions,
+    temaLectura,
     
     loading,
     loadingDesempenos,

@@ -161,6 +161,8 @@ def _insertar_textos_lectura(db, examen_id: int, lecturas: Any, lectura: Optiona
             orden=orden,
             titulo=(str(item.get("titulo")).strip() or None) if item.get("titulo") else None,
             texto=str(item.get("texto")),
+            autor=(str(item.get("autor")).strip() or None) if item.get("autor") else None,
+            fuente=(str(item.get("fuente")).strip() or None) if item.get("fuente") else None,
         ))
 
 
@@ -194,6 +196,9 @@ class ExamenLecturaCreate(BaseModel):
     titulo: Optional[str] = None
     nivel_dificultad: Optional[str] = None
     modelo_ia: Optional[str] = None
+    tema: Optional[str] = None
+    autor: Optional[str] = None
+    fuente: Optional[str] = None
     saludo: Optional[str] = None
     instrucciones: Optional[str] = None
     # Entrada legacy: se normaliza a textos_examen. ``lecturas`` tiene prioridad.
@@ -232,6 +237,9 @@ class ExamenLecturaResponse(BaseModel):
     grado_nombre: Optional[str] = None
     nivel_dificultad: Optional[str] = None
     modelo_ia: Optional[str] = None
+    tema: Optional[str] = None
+    autor: Optional[str] = None
+    fuente: Optional[str] = None
     saludo: Optional[str] = None
     instrucciones: Optional[str] = None
     # Campos derivados desde textos_examen/preguntas_examen, no columnas DB.

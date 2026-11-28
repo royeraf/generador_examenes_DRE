@@ -1,9 +1,9 @@
 <script setup lang="ts">
 import { ref, computed } from 'vue';
-import { Bot, AlertTriangle, Loader2, Sparkles, MessageSquare, X, CheckCircle2, XCircle, BookOpen, Maximize2 } from 'lucide-vue-next';
+import { Bot, AlertTriangle, Loader2, Sparkles, MessageSquare, X, CheckCircle2, XCircle, BookOpen, Maximize2, Lightbulb, UserRound, Link2 } from 'lucide-vue-next';
 import FileTypeIcon from '../../../shared/components/FileTypeIcon.vue';
 import ThinkingLoader from '../../../shared/components/ThinkingLoader.vue';
-import type { Examen, FilaTablaRespuestas } from '../../../shared/types';
+import type { Examen, FilaTablaRespuestas, LecturaExamen } from '../../../shared/types';
 import BaseButton from '../../../shared/components/BaseButton.vue';
 import MathText from '../../../shared/components/MathText.vue';
 
@@ -12,7 +12,7 @@ interface Resultado {
     desempenos_usados: string;
     saludo: string;
     examen: Examen;
-    lecturas?: { titulo: string; texto: string }[];
+    lecturas?: LecturaExamen[];
     total_preguntas: number;
     advertencias_calidad?: string[];
 }
@@ -33,14 +33,16 @@ const emit = defineEmits<{
 
 const UMBRAL_TEXTO_EXTENSO = 400;
 
-const listaLecturas = computed<{ titulo: string; texto: string }[]>(() => {
+const listaLecturas = computed<LecturaExamen[]>(() => {
     if (props.resultado?.lecturas && props.resultado.lecturas.length > 0) {
         return props.resultado.lecturas;
     }
     if (props.resultado?.examen.lectura && props.resultado.examen.lectura.trim()) {
         return [{
             titulo: props.resultado.examen.titulo ? `Lectura: ${props.resultado.examen.titulo}` : 'Lectura Principal',
-            texto: props.resultado.examen.lectura
+            texto: props.resultado.examen.lectura,
+            autor: props.resultado.examen.autor,
+            fuente: props.resultado.examen.fuente,
         }];
     }
     return [];
@@ -48,6 +50,30 @@ const listaLecturas = computed<{ titulo: string; texto: string }[]>(() => {
 
 const esTextoExtenso = (texto: string): boolean => {
     return (texto || '').trim().length > UMBRAL_TEXTO_EXTENSO;
+};
+
+// Origen de la lectura: tema (IA) o autor/fuente (textos propios).
+interface OrigenLectura {
+    tema: string;
+    autor: string;
+    fuente: string;
+    generadoPorSistema: boolean;
+    visible: boolean;
+}
+
+const origenDeLectura = (lectura: LecturaExamen): OrigenLectura => {
+    const autor = (lectura.autor || props.resultado?.examen.autor || '').trim();
+    const fuente = (lectura.fuente || props.resultado?.examen.fuente || '').trim();
+    const tema = (props.resultado?.examen.tema || '').trim();
+    const generadoPorSistema =
+        autor === 'Generado por el sistema' || fuente === 'Generado por el sistema';
+    return {
+        tema,
+        autor: generadoPorSistema ? '' : autor,
+        fuente: generadoPorSistema ? '' : fuente,
+        generadoPorSistema,
+        visible: Boolean(tema || generadoPorSistema || autor || fuente),
+    };
 };
 
 const advertencias = computed<string[]>(() => props.resultado?.advertencias_calidad ?? []);
@@ -69,9 +95,9 @@ const contarPalabras = (texto: string): number => {
 
 // ── Modal de lectura completa ─────────────────────────────────────────────────
 
-const modalLectura = ref<{ titulo: string; texto: string } | null>(null);
+const modalLectura = ref<LecturaExamen | null>(null);
 
-const abrirModalLectura = (lectura: { titulo: string; texto: string }) => {
+const abrirModalLectura = (lectura: LecturaExamen) => {
     modalLectura.value = lectura;
 };
 
@@ -176,6 +202,28 @@ const tieneRetroalimentacion = (numeroPregunta: number): boolean => {
                             <span v-if="esTextoExtenso(lectura.texto)"
                                 class="text-[10px] font-bold uppercase tracking-wider px-2.5 py-1 rounded-full bg-teal-50 dark:bg-teal-900/30 text-teal-600 dark:text-teal-400 border border-teal-200 dark:border-teal-800/60 shrink-0">
                                 {{ contarPalabras(lectura.texto) }} palabras
+                            </span>
+                        </div>
+
+                        <!-- Origen de la lectura: tema (IA) o autor/fuente (textos propios) -->
+                        <div v-if="origenDeLectura(lectura).visible" class="flex flex-wrap items-center gap-x-3 gap-y-1 mb-3 text-[11px] text-slate-500 dark:text-slate-400">
+                            <span v-if="origenDeLectura(lectura).tema" class="inline-flex items-center gap-1 min-w-0">
+                                <Lightbulb class="w-3 h-3 text-teal-500 shrink-0" />
+                                <span class="font-bold text-slate-600 dark:text-slate-300">Tema:</span>
+                                <span class="break-words">{{ origenDeLectura(lectura).tema }}</span>
+                            </span>
+                            <span v-if="origenDeLectura(lectura).generadoPorSistema" class="inline-flex items-center gap-1 rounded-full border border-teal-200 dark:border-teal-800/60 bg-teal-50 dark:bg-teal-900/30 px-2 py-0.5 font-bold text-teal-600 dark:text-teal-400">
+                                <Bot class="w-3 h-3 shrink-0" /> Generado por el sistema
+                            </span>
+                            <span v-if="origenDeLectura(lectura).autor" class="inline-flex items-center gap-1 min-w-0">
+                                <UserRound class="w-3 h-3 text-teal-500 shrink-0" />
+                                <span class="font-bold text-slate-600 dark:text-slate-300">Autor:</span>
+                                <span class="break-words">{{ origenDeLectura(lectura).autor }}</span>
+                            </span>
+                            <span v-if="origenDeLectura(lectura).fuente" class="inline-flex items-center gap-1 min-w-0">
+                                <Link2 class="w-3 h-3 text-teal-500 shrink-0" />
+                                <span class="font-bold text-slate-600 dark:text-slate-300">Fuente:</span>
+                                <span class="break-words">{{ origenDeLectura(lectura).fuente }}</span>
                             </span>
                         </div>
 
@@ -364,6 +412,12 @@ const tieneRetroalimentacion = (numeroPregunta: number): boolean => {
                                     <p class="text-[11px] text-slate-500 dark:text-slate-400">
                                         {{ contarPalabras(modalLectura.texto) }} palabras · {{ modalLectura.texto.length }} caracteres
                                     </p>
+                                    <div v-if="origenDeLectura(modalLectura).visible" class="mt-1 flex flex-wrap items-center gap-x-2.5 gap-y-0.5 text-[10px] text-slate-500 dark:text-slate-400">
+                                        <span v-if="origenDeLectura(modalLectura).tema"><span class="font-bold text-slate-600 dark:text-slate-300">Tema:</span> {{ origenDeLectura(modalLectura).tema }}</span>
+                                        <span v-if="origenDeLectura(modalLectura).generadoPorSistema" class="font-bold text-teal-600 dark:text-teal-400">Generado por el sistema</span>
+                                        <span v-if="origenDeLectura(modalLectura).autor"><span class="font-bold text-slate-600 dark:text-slate-300">Autor:</span> {{ origenDeLectura(modalLectura).autor }}</span>
+                                        <span v-if="origenDeLectura(modalLectura).fuente"><span class="font-bold text-slate-600 dark:text-slate-300">Fuente:</span> {{ origenDeLectura(modalLectura).fuente }}</span>
+                                    </div>
                                 </div>
                             </div>
                             <button @click="cerrarModalLectura"

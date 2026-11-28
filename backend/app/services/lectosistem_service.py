@@ -50,6 +50,11 @@ def _codigo_suelto(texto: str) -> Optional[str]:
     return coincidencia.group(1) if coincidencia else None
 
 
+def _limpiar_metadato(valor, max_largo: int) -> str:
+    """Normaliza tema/autor/fuente: sin espacios sobrantes y con límite de largo."""
+    return str(valor or "").strip()[:max_largo]
+
+
 def _completar_tabla_respuestas(
     examen: dict,
     desempenos_por_codigo: Optional[dict[str, str]] = None,
@@ -525,6 +530,7 @@ Responde ÚNICAMENTE con un JSON válido que siga esta estructura exacta, sin co
         nivel_dificultad: str = "intermedio",
         tipo_textual: Optional[str] = None,
         formato_textual: Optional[str] = None,
+        tema: Optional[str] = None,
         cantidad_literal: Optional[int] = None,
         cantidad_inferencial: Optional[int] = None,
         cantidad_critico: Optional[int] = None
@@ -532,6 +538,8 @@ Responde ÚNICAMENTE con un JSON válido que siga esta estructura exacta, sin co
         """
         Genera un examen completo basado en desempeños específicos seleccionados.
         """
+        tema = _limpiar_metadato(tema, 300)
+
         ai_service = ai_factory.get_service(modelo)
         
         if not ai_service.is_configured():
@@ -673,6 +681,23 @@ IMPORTANTE: El texto de lectura ya fue proporcionado por el usuario. En el campo
         elif tipo_textual or formato_textual:
             texto_lectura = "Debes GENERAR un texto original que cumpla con el TIPO y FORMATO especificados arriba."
 
+        # Tema de la lectura. Solo aplica al modo "Generar con IA": cuando se
+        # usan textos propios, el contenido ya está definido por el docente.
+        instruccion_origen = ""
+        if not textos_base:
+            instruccion_origen = "\n**TEMA DE LA LECTURA (Muy Importante):**\n"
+            if tema:
+                instruccion_origen += (
+                    f"- La lectura debe abordar el tema \"{tema}\". "
+                    "No lo cambies ni lo sustituyas por otro.\n"
+                )
+            else:
+                instruccion_origen += (
+                    "- Elige un tema pertinente al grado y al contexto peruano "
+                    "(por ejemplo, tradiciones, medio ambiente, tecnología en la escuela "
+                    "o convivencia escolar) e indícalo en el campo 'tema' del JSON.\n"
+                )
+
         instruccion_lectura_item = (
             "3. La lectura ya fue proporcionada por el usuario, por lo que en el campo 'lectura' del JSON debes escribir ÚNICAMENTE '[Texto base proporcionado]' (o '[Ver textos proporcionados]') sin duplicar el texto en la respuesta."
             if textos_base
@@ -695,6 +720,7 @@ Primero saluda muy amablemente como un experto en la elaboración de preguntas d
 
 El examen debe tener exactamente {cantidad} preguntas para estudiantes de {grado.nombre}.
 {texto_lectura}
+{instruccion_origen}
 Usarás los siguientes desempeños que están enumerados e indican entre paréntesis si es de nivel LITERAL, INFERENCIAL o CRÍTICO:
 {desempenos_texto}
 
@@ -718,6 +744,7 @@ IMPORTANTE: Responde ÚNICAMENTE con un JSON válido con esta estructura exacta:
     "examen": {{
         "titulo": "título motivador del examen",
         "grado": "{grado.nombre}",
+        "tema": "tema que aborda la lectura",
         "instrucciones": "instrucciones precisas para responder el examen",
         "lectura": "{placeholder_lectura}",
         "preguntas": [
@@ -825,20 +852,50 @@ IMPORTANTE: Responde ÚNICAMENTE con un JSON válido con esta estructura exacta:
                     )
 
             _completar_tabla_respuestas(examen, mapa_desempenos, desempenos_por_nivel)
+
+            # Metadatos de la lectura:
+            # - "Generar con IA": solo se indica el tema y que fue generado por
+            #   el sistema (no se inventan autor ni fuente).
+            # - "Usar mis textos": autor y fuente de cada lectura; si el docente
+            #   no los escribió se marcan como "No identificada".
             if textos_base:
-                lecturas_out = textos_base
+                examen.pop("tema", None)
+                examen.pop("autor", None)
+                examen.pop("fuente", None)
+                lecturas_out = []
+                for t in textos_base:
+                    titulo = str(t.get("titulo") or "").strip()
+                    lecturas_out.append({
+                        "titulo": titulo,
+                        "texto": str(t.get("texto") or ""),
+                        "autor": _limpiar_metadato(t.get("autor"), 200) or "No identificada",
+                        "fuente": _limpiar_metadato(t.get("fuente"), 300) or "No identificada",
+                    })
                 if len(textos_base) == 1:
                     examen["lectura"] = textos_base[0]["texto"]
                 else:
                     parts = []
                     for i, t in enumerate(textos_base, 1):
-                        titulo = t.get("titulo", "").strip()
+                        titulo = str(t.get("titulo") or "").strip()
                         header = f"TEXTO {i}: {titulo}" if titulo else f"TEXTO {i}"
                         parts.append(f"{'─' * 40}\n{header}\n{'─' * 40}\n{t['texto']}")
                     examen["lectura"] = "\n\n".join(parts)
             else:
+                examen["tema"] = tema or _limpiar_metadato(examen.get("tema"), 300)
+                examen["autor"] = "Generado por el sistema"
+                examen["fuente"] = "Generado por el sistema"
                 lectura_ia = examen.get("lectura", "")
-                lecturas_out = [{"titulo": "", "texto": lectura_ia}] if lectura_ia else []
+                lecturas_out = (
+                    [{
+                        "titulo": "",
+                        "texto": lectura_ia,
+                        "autor": "Generado por el sistema",
+                        "fuente": "Generado por el sistema",
+                    }]
+                    if lectura_ia else []
+                )
+
+            examen["lecturas"] = lecturas_out
 
             return {
                 "grado": grado.nombre,

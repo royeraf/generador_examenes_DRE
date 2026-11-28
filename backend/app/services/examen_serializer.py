@@ -19,9 +19,14 @@ def _ordenadas_preguntas(preguntas: Iterable) -> list:
 
 
 def lecturas_dict(textos: Iterable) -> list[dict]:
-    """Devuelve ``[{titulo, texto}]`` ordenado por ``orden``."""
+    """Devuelve ``[{titulo, texto, autor, fuente}]`` ordenado por ``orden``."""
     return [
-        {"titulo": (t.titulo or ""), "texto": (t.texto or "")}
+        {
+            "titulo": (t.titulo or ""),
+            "texto": (t.texto or ""),
+            "autor": getattr(t, "autor", None),
+            "fuente": getattr(t, "fuente", None),
+        }
         for t in _ordenados_textos(textos)
     ]
 
@@ -115,6 +120,9 @@ def serializar_examen_lectura(examen, textos: Iterable, preguntas: Iterable) -> 
         "grado_nombre": examen.grado_nombre,
         "nivel_dificultad": examen.nivel_dificultad,
         "modelo_ia": examen.modelo_ia,
+        "tema": examen.tema,
+        "autor": examen.autor,
+        "fuente": examen.fuente,
         "saludo": examen.saludo,
         "instrucciones": examen.instrucciones,
         "lectura": texto_concatenado(textos),

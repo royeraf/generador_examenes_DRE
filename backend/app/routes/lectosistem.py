@@ -64,6 +64,7 @@ class GenerarPreguntasRequest(BaseModel):
     modelo: Optional[str] = Field("gemini", description="Modelo de IA a usar: gemini o chatgpt")
     tipo_textual: Optional[str] = Field(None, description="Tipo textual: narrativo, descriptivo, instructivo, argumentativo, expositivo")
     formato_textual: Optional[str] = Field(None, description="Formato textual: continuo, discontinuo, mixto, multiple")
+    tema: Optional[str] = Field(None, max_length=300, description="Tema que abordará la lectura generada por IA")
     cantidad_literal: Optional[int] = Field(None, ge=0, description="Cantidad de preguntas literales")
     cantidad_inferencial: Optional[int] = Field(None, ge=0, description="Cantidad de preguntas inferenciales")
     cantidad_critico: Optional[int] = Field(None, ge=0, description="Cantidad de preguntas críticas")
@@ -173,6 +174,7 @@ async def generar_preguntas_lectura(
             nivel_dificultad=request.nivel_dificultad,
             tipo_textual=request.tipo_textual,
             formato_textual=request.formato_textual,
+            tema=request.tema,
             cantidad_literal=request.cantidad_literal,
             cantidad_inferencial=request.cantidad_inferencial,
             cantidad_critico=request.cantidad_critico

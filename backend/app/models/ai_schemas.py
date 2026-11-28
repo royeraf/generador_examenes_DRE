@@ -72,6 +72,7 @@ class ExamenLecto(BaseModel):
     grado: str
     instrucciones: str
     lectura: str
+    tema: Optional[str] = None
     preguntas: List[PreguntaLecto]
     tabla_respuestas: List[TablaRespuestaLecto]
 

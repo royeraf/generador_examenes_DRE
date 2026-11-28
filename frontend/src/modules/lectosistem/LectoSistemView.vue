@@ -12,7 +12,8 @@ import {
   Sparkles, LayoutGrid, History, Trash2,
   GraduationCap, FileText, Loader2, X,
   CloudUpload, Plus, Hash, Target,
-  Eye, Send, PanelLeft, BookOpen, MoreVertical
+  Eye, Send, PanelLeft, BookOpen, MoreVertical,
+  Lightbulb, UserRound, Link2
 } from 'lucide-vue-next';
 
 import Checkbox from '../../shared/components/Checkbox.vue';
@@ -67,6 +68,7 @@ const {
   selectedFormatoTextual,
   tipoTextualOptions,
   formatoTextualOptions,
+  temaLectura,
   cantidadLiteral,
   cantidadInferencial,
   cantidadCritico,
@@ -552,15 +554,40 @@ onMounted(async () => {
                 </div>
 
                 <!-- Panel informativo: Modo Generar con IA -->
-                <div v-if="!useTextoBase" class="p-3 bg-teal-50/70 dark:bg-teal-950/30 border border-teal-200/80 dark:border-teal-800/50 rounded-xl flex items-start gap-2.5">
-                  <Sparkles class="w-4 h-4 text-teal-600 dark:text-teal-400 shrink-0 mt-0.5" />
-                  <p class="text-xs text-teal-800 dark:text-teal-300 leading-relaxed font-medium">
-                    La IA redactará una lectura inédita adaptada al tipo y formato textual seleccionados arriba.
-                  </p>
+                <div v-if="!useTextoBase" class="space-y-2.5">
+                  <div class="p-3 bg-teal-50/70 dark:bg-teal-950/30 border border-teal-200/80 dark:border-teal-800/50 rounded-xl flex items-start gap-2.5">
+                    <Sparkles class="w-4 h-4 text-teal-600 dark:text-teal-400 shrink-0 mt-0.5" />
+                    <p class="text-xs text-teal-800 dark:text-teal-300 leading-relaxed font-medium">
+                      La IA redactará una lectura inédita adaptada al tipo y formato textual seleccionados arriba.
+                    </p>
+                  </div>
+
+                  <!-- Tema que abordará la lectura generada -->
+                  <div class="p-3 bg-slate-50 dark:bg-slate-950 border border-slate-300 dark:border-slate-700 rounded-xl space-y-2">
+                    <label for="lecto-tema" class="flex items-center gap-1.5 text-[10px] font-semibold uppercase tracking-wider text-slate-500 dark:text-slate-400">
+                      <Lightbulb class="w-3 h-3" /> Tema de la lectura
+                    </label>
+                    <input
+                      id="lecto-tema"
+                      v-model="temaLectura"
+                      type="text"
+                      maxlength="300"
+                      placeholder="Ej.: El cuidado del agua en Huánuco"
+                      class="w-full bg-white dark:bg-slate-700 border border-slate-300 dark:border-slate-600 rounded-xl py-2 px-3 text-xs font-bold text-slate-700 dark:text-slate-200 placeholder:font-normal placeholder:text-slate-400 dark:placeholder:text-slate-500 outline-none focus:ring-2 focus:ring-teal-500/50 focus:border-teal-500 transition-all"
+                    />
+                    <p class="text-[10px] text-slate-500 dark:text-slate-400 leading-relaxed">
+                      La lectura se marcará como <span class="font-bold">Generado por el sistema</span>. Si dejas el tema vacío, la IA lo propondrá.
+                    </p>
+                  </div>
                 </div>
 
                 <!-- Panel interactivo: Modo Usar mis textos (Dropzone sugerente) -->
                 <div v-else>
+                  <div class="mb-2.5 p-3 bg-slate-50 dark:bg-slate-950 border border-slate-300 dark:border-slate-700 rounded-xl">
+                    <p class="text-[10px] text-slate-500 dark:text-slate-400 leading-relaxed">
+                      Agrega el <span class="font-bold">autor</span> y la <span class="font-bold">fuente</span> de cada lectura desde el gestor de textos. Si los dejas vacíos se mostrarán como <span class="font-bold">No identificada</span>.
+                    </p>
+                  </div>
                   <LectoSistemTextoDropzone
                     :textos-base="textosBase"
                     :status="textosBaseStatus"
@@ -753,6 +780,34 @@ onMounted(async () => {
                     accent="teal"
                     @preview="(fi) => openTextoPreview(idx, fi)"
                   />
+                  <div class="grid grid-cols-1 sm:grid-cols-2 gap-2 mb-3">
+                    <div class="space-y-1">
+                      <label :for="'autor-' + idx" class="flex items-center gap-1.5 text-[10px] font-semibold uppercase tracking-wider text-slate-500 dark:text-slate-400">
+                        <UserRound class="w-3 h-3" /> Autor
+                      </label>
+                      <input
+                        :id="'autor-' + idx"
+                        v-model="texto.autor"
+                        type="text"
+                        maxlength="200"
+                        placeholder="No identificada"
+                        class="w-full bg-slate-50 dark:bg-slate-700 border border-slate-300 dark:border-slate-600 rounded-xl py-2 px-3 text-xs font-bold text-slate-700 dark:text-slate-200 placeholder:font-normal placeholder:text-slate-400 dark:placeholder:text-slate-500 outline-none focus:ring-2 focus:ring-teal-500/50 focus:border-teal-500 transition-all"
+                      />
+                    </div>
+                    <div class="space-y-1">
+                      <label :for="'fuente-' + idx" class="flex items-center gap-1.5 text-[10px] font-semibold uppercase tracking-wider text-slate-500 dark:text-slate-400">
+                        <Link2 class="w-3 h-3" /> Fuente
+                      </label>
+                      <input
+                        :id="'fuente-' + idx"
+                        v-model="texto.fuente"
+                        type="text"
+                        maxlength="300"
+                        placeholder="No identificada"
+                        class="w-full bg-slate-50 dark:bg-slate-700 border border-slate-300 dark:border-slate-600 rounded-xl py-2 px-3 text-xs font-bold text-slate-700 dark:text-slate-200 placeholder:font-normal placeholder:text-slate-400 dark:placeholder:text-slate-500 outline-none focus:ring-2 focus:ring-teal-500/50 focus:border-teal-500 transition-all"
+                      />
+                    </div>
+                  </div>
                   <textarea v-model="texto.texto" class="w-full h-32 bg-slate-50 dark:bg-slate-700 border border-slate-300 dark:border-slate-600 rounded-xl p-3 text-sm font-bold text-slate-700 dark:text-slate-200 outline-none focus:ring-2 focus:ring-teal-500/50 focus:border-teal-500 transition-all resize-none placeholder-slate-400" placeholder="Escribe o pega el texto base aquí..."></textarea>
                 </div>
                 <BaseButton v-if="textosBase.length < 4" variant="secondary" block @click="addTexto">

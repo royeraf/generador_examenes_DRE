@@ -123,16 +123,24 @@ export interface NivelLogro {
   recomendacion: string;
 }
 
+export interface LecturaExamen {
+  titulo: string;
+  texto: string;
+  autor?: string | null;
+  fuente?: string | null;
+}
+
 export interface GenerarPreguntasRequest {
   grado_id: number;
   nivel_logro: string;
   nivel_dificultad: 'basico' | 'intermedio' | 'avanzado';
   cantidad: number;
   texto_base?: string;
-  textos_base?: { titulo: string; texto: string }[];
+  textos_base?: { titulo: string; texto: string; autor?: string; fuente?: string }[];
   desempeno_ids?: number[];
   tipo_textual?: string;
   formato_textual?: string;
+  tema?: string;
   cantidad_literal?: number;
   cantidad_inferencial?: number;
   cantidad_critico?: number;
@@ -177,7 +185,10 @@ export interface Examen {
   grado: string;
   instrucciones: string;
   lectura: string;
-  lecturas?: { titulo: string; texto: string }[];
+  lecturas?: LecturaExamen[];
+  tema?: string | null;
+  autor?: string | null;
+  fuente?: string | null;
   preguntas: PreguntaExamen[];
   tabla_respuestas: FilaTablaRespuestas[];
   // MatSistem: tipo de producto y snapshot de la actividad (tipo 5).
@@ -192,7 +203,7 @@ export interface GenerarExamenResponse {
   desempenos_usados: string;
   saludo: string;
   examen: Examen;
-  lecturas?: { titulo: string; texto: string }[];
+  lecturas?: LecturaExamen[];
   total_preguntas: number;
   advertencias_calidad?: string[];
   tipo_producto?: number;

@@ -3,10 +3,10 @@ import { computed, ref } from 'vue';
 import {
     X, Clock, GraduationCap, FileText, Trash2,
     ClipboardCheck, BookOpen, HelpCircle, FileSearch, Lightbulb,
-    Check, LayoutGrid, Sparkles,
+    Check, LayoutGrid, Sparkles, UserRound, Link2,
     MessageSquare, CheckCircle2, XCircle, Maximize2
 } from 'lucide-vue-next';
-import type { ExamenHistoryEntry, FilaTablaRespuestas } from '../../../shared/types';
+import type { ExamenHistoryEntry, FilaTablaRespuestas, LecturaExamen } from '../../../shared/types';
 import { formatFechaHora } from '../../../shared/utils/dateUtils';
 import BaseButton from '../../../shared/components/BaseButton.vue';
 import MathText from '../../../shared/components/MathText.vue';
@@ -53,13 +53,38 @@ const tieneRetro = (numeroPregunta: number): boolean => {
 
 // Fuente única de lecturas: `lecturas` (JSON) con respaldo en `lectura` (Text),
 // igual que la vista del estudiante, para que ambas muestren el mismo texto.
-const lecturasPreview = computed<{ titulo: string; texto: string }[]>(() => {
+const lecturasPreview = computed<LecturaExamen[]>(() => {
     const examen = props.entry?.resultado.examen;
     if (!examen) return [];
     if (examen.lecturas && examen.lecturas.length) return examen.lecturas;
-    if (examen.lectura) return [{ titulo: '', texto: examen.lectura }];
+    if (examen.lectura) return [{ titulo: '', texto: examen.lectura, autor: examen.autor, fuente: examen.fuente }];
     return [];
 });
+
+// Origen de la lectura: tema (IA) o autor/fuente (textos propios).
+interface OrigenLectura {
+    tema: string;
+    autor: string;
+    fuente: string;
+    generadoPorSistema: boolean;
+    visible: boolean;
+}
+
+const origenDeLectura = (lectura: LecturaExamen): OrigenLectura => {
+    const examen = props.entry?.resultado.examen;
+    const autor = (lectura.autor || examen?.autor || '').trim();
+    const fuente = (lectura.fuente || examen?.fuente || '').trim();
+    const tema = (examen?.tema || '').trim();
+    const generadoPorSistema =
+        autor === 'Generado por el sistema' || fuente === 'Generado por el sistema';
+    return {
+        tema,
+        autor: generadoPorSistema ? '' : autor,
+        fuente: generadoPorSistema ? '' : fuente,
+        generadoPorSistema,
+        visible: Boolean(tema || generadoPorSistema || autor || fuente),
+    };
+};
 
 // ── Lecturas extensas: resumen + modal de texto completo ─────────────────────
 // Mismo comportamiento que LectoSistemResults al generar el examen.
@@ -82,9 +107,9 @@ const getTextoResumen = (texto: string): string => {
 const contarPalabras = (texto: string): number =>
     (texto || '').trim().split(/\s+/).filter(Boolean).length;
 
-const modalLectura = ref<{ titulo: string; texto: string } | null>(null);
+const modalLectura = ref<LecturaExamen | null>(null);
 
-const abrirModalLectura = (lectura: { titulo: string; texto: string }) => {
+const abrirModalLectura = (lectura: LecturaExamen) => {
     modalLectura.value = lectura;
 };
 
@@ -217,6 +242,28 @@ const cerrarModalLectura = () => {
                                 <MathText v-if="lec.titulo" as="h5"
                                     class="text-sm font-bold text-slate-800 dark:text-white mb-2"
                                     :text="lec.titulo" />
+
+                                <!-- Origen de la lectura: tema (IA) o autor/fuente (textos propios) -->
+                                <div v-if="origenDeLectura(lec).visible" class="flex flex-wrap items-center gap-x-3 gap-y-1 mb-3 text-[11px] text-slate-500 dark:text-slate-400">
+                                    <span v-if="origenDeLectura(lec).tema" class="inline-flex items-center gap-1 min-w-0">
+                                        <Lightbulb class="w-3 h-3 text-amber-500 shrink-0" />
+                                        <span class="font-bold text-slate-600 dark:text-slate-300">Tema:</span>
+                                        <span class="break-words">{{ origenDeLectura(lec).tema }}</span>
+                                    </span>
+                                    <span v-if="origenDeLectura(lec).generadoPorSistema" class="inline-flex items-center gap-1 rounded-full border border-amber-200 dark:border-amber-800/60 bg-amber-100 dark:bg-amber-900/30 px-2 py-0.5 font-bold text-amber-700 dark:text-amber-400">
+                                        <Sparkles class="w-3 h-3 shrink-0" /> Generado por el sistema
+                                    </span>
+                                    <span v-if="origenDeLectura(lec).autor" class="inline-flex items-center gap-1 min-w-0">
+                                        <UserRound class="w-3 h-3 text-amber-500 shrink-0" />
+                                        <span class="font-bold text-slate-600 dark:text-slate-300">Autor:</span>
+                                        <span class="break-words">{{ origenDeLectura(lec).autor }}</span>
+                                    </span>
+                                    <span v-if="origenDeLectura(lec).fuente" class="inline-flex items-center gap-1 min-w-0">
+                                        <Link2 class="w-3 h-3 text-amber-500 shrink-0" />
+                                        <span class="font-bold text-slate-600 dark:text-slate-300">Fuente:</span>
+                                        <span class="break-words">{{ origenDeLectura(lec).fuente }}</span>
+                                    </span>
+                                </div>
 
                                 <!-- Texto extenso: resumen + botón para modal completo -->
                                 <template v-if="esTextoExtenso(lec.texto)">
@@ -500,6 +547,12 @@ const cerrarModalLectura = () => {
                                 <p class="text-[11px] text-slate-500 dark:text-slate-400">
                                     {{ contarPalabras(modalLectura.texto) }} palabras · {{ modalLectura.texto.length }} caracteres
                                 </p>
+                                <div v-if="origenDeLectura(modalLectura).visible" class="mt-1 flex flex-wrap items-center gap-x-2.5 gap-y-0.5 text-[10px] text-slate-500 dark:text-slate-400">
+                                    <span v-if="origenDeLectura(modalLectura).tema"><span class="font-bold text-slate-600 dark:text-slate-300">Tema:</span> {{ origenDeLectura(modalLectura).tema }}</span>
+                                    <span v-if="origenDeLectura(modalLectura).generadoPorSistema" class="font-bold text-amber-600 dark:text-amber-400">Generado por el sistema</span>
+                                    <span v-if="origenDeLectura(modalLectura).autor"><span class="font-bold text-slate-600 dark:text-slate-300">Autor:</span> {{ origenDeLectura(modalLectura).autor }}</span>
+                                    <span v-if="origenDeLectura(modalLectura).fuente"><span class="font-bold text-slate-600 dark:text-slate-300">Fuente:</span> {{ origenDeLectura(modalLectura).fuente }}</span>
+                                </div>
                             </div>
                         </div>
                         <button @click="cerrarModalLectura"
