@@ -16,6 +16,14 @@ WEB="$BASE/web"
 FRONTEND="$REPO/frontend"
 BACKEND="$REPO/backend"
 
+# Entorno no interactivo (ssh 'bash deploy.sh'): cargar nvm y pnpm del usuario
+# a mano, porque .bashrc/.bash_profile no se leen en ese caso.
+export NVM_DIR="${NVM_DIR:-$HOME/.nvm}"
+# shellcheck disable=SC1091
+[ -s "$NVM_DIR/nvm.sh" ] && . "$NVM_DIR/nvm.sh" >/dev/null 2>&1
+export PNPM_HOME="${PNPM_HOME:-$HOME/.local/share/pnpm}"
+[ -d "$PNPM_HOME/bin" ] && export PATH="$PNPM_HOME/bin:$PATH"
+
 fail() { echo "Error: $1"; exit 1; }
 
 # Validaciones previas: mensajes claros en lugar de fallar a mitad del deploy
@@ -53,14 +61,27 @@ echo ">>> Running database migrations..."
 cd "$BACKEND" && alembic upgrade head || fail "alembic upgrade falló"
 
 echo ">>> Restarting backend service..."
-sudo systemctl restart lectosistem || fail "No se pudo reiniciar lectosistem"
-sleep 2
-sudo systemctl is-active lectosistem && echo "Backend activo." || echo "AVISO: revisa con: sudo journalctl -u lectosistem -n 20"
+if sudo -n systemctl restart lectosistem 2>/dev/null; then
+  sleep 2
+  RESTART_OK=1
+  sudo -n systemctl is-active lectosistem >/dev/null 2>&1 \
+    && echo "Backend activo." \
+    || echo "AVISO: revisa con: sudo journalctl -u lectosistem -n 20"
+else
+  RESTART_OK=0
+  echo "AVISO: no se pudo reiniciar lectosistem sin contraseña."
+  echo "       El frontend ya quedó publicado; para cargar cambios de backend ejecuta:"
+  echo "       sudo systemctl restart lectosistem"
+fi
 
 # ─── Nginx cache ─────────────────────────────────────────────────────────────
 echo ">>> Limpiando caché de nginx..."
-sudo rm -rf /var/nginx/cache/drehua5/* 2>/dev/null || true
+sudo -n rm -rf /var/nginx/cache/drehua5/* 2>/dev/null || true
 curl -sk -A "Mozilla/5.0" "https://sieva.drehuanuco.gob.pe/purge/" > /dev/null && echo "  Nginx purge OK" || true
 
 echo ""
-echo "Deploy completado."
+if [ "${RESTART_OK:-0}" = "1" ]; then
+  echo "Deploy completado."
+else
+  echo "Deploy completado (backend pendiente de reinicio)."
+fi
