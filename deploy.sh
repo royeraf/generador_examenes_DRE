@@ -26,6 +26,9 @@ export PNPM_HOME="${PNPM_HOME:-$HOME/.local/share/pnpm}"
 
 fail() { echo "Error: $1"; exit 1; }
 
+# Archivos publicados legibles por nginx aunque el umask del usuario sea 077
+umask 022
+
 # Validaciones previas: mensajes claros en lugar de fallar a mitad del deploy
 [ -d "$REPO/.git" ] || fail "no encuentro el repositorio git en $REPO"
 [ -d "$WEB" ] || fail "no encuentro el directorio web en $WEB"
@@ -47,7 +50,9 @@ echo ">>> Building frontend..."
 cd "$FRONTEND" && pnpm run build || fail "pnpm build falló"
 
 echo ">>> Publishing frontend (sin acumular builds viejos)..."
-rsync -a --delete \
+# Sin -a: el docroot pertenece a drehua5 y rsync no puede cambiar
+# grupo/propietario ni fechas de directorios desde otro usuario.
+rsync -rlD --delete --no-perms \
   --exclude='.htaccess' \
   --exclude='.well-known/' \
   "$FRONTEND/dist/" "$WEB/" || fail "rsync dist falló"
