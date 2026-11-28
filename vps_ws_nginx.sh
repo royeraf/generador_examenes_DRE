@@ -78,6 +78,10 @@ else
     fi
     systemctl reload nginx
     ok "nginx -t correcto y recargado"
+    # El reload es asíncrono: el master arranca workers nuevos y los viejos
+    # terminan de atender. Verificar de inmediato puede pegarle a un worker con
+    # la configuración anterior (falso negativo).
+    sleep 2
 fi
 
 # ─── 3. Watchdog y límites ──────────────────────────────────────────────────
@@ -109,15 +113,24 @@ echo "    bloque ws     en el vhost: $(grep -cE 'location[[:space:]]+\^~[[:space
 echo "    worker_connections:        $(nginx -T 2>/dev/null | grep -m1 -E '^\s*worker_connections' | tr -s ' ' || echo 'n/a')"
 echo "    procesos gunicorn:         $(pgrep -c -f 'bin/gunicorn' 2>/dev/null || echo '?')"
 
-RESPUESTA=$(curl -sk --http1.1 -A "Mozilla/5.0" --max-time 10 -D - -o /dev/null \
-    -H "Connection: Upgrade" \
-    -H "Upgrade: websocket" \
-    -H "Sec-WebSocket-Version: 13" \
-    -H "Sec-WebSocket-Key: dGhlIHNhbXBsZSBub25jZQ==" \
-    "https://$DOMINIO/api/realtime/ws" || true)
-CODIGO=$(printf '%s' "$RESPUESTA" | head -1 | awk '{print $2}')
+CODIGO=""
+HANDSHAKE_OK=0
+for intento in 1 2 3 4 5; do
+    RESPUESTA=$(curl -sk --http1.1 -A "Mozilla/5.0" --max-time 10 -D - -o /dev/null \
+        -H "Connection: Upgrade" \
+        -H "Upgrade: websocket" \
+        -H "Sec-WebSocket-Version: 13" \
+        -H "Sec-WebSocket-Key: dGhlIHNhbXBsZSBub25jZQ==" \
+        "https://$DOMINIO/api/realtime/ws" || true)
+    CODIGO=$(printf '%s' "$RESPUESTA" | head -1 | awk '{print $2}')
+    if [ "$CODIGO" = "101" ] && printf '%s' "$RESPUESTA" | grep -qi "^upgrade: *websocket"; then
+        HANDSHAKE_OK=1
+        break
+    fi
+    sleep 1
+done
 
-if [ "$CODIGO" = "101" ] && printf '%s' "$RESPUESTA" | grep -qi "^upgrade: *websocket"; then
+if [ "$HANDSHAKE_OK" -eq 1 ]; then
     ok "handshake WebSocket por nginx: HTTP 101 con Upgrade: websocket"
 elif [ "$CODIGO" = "101" ]; then
     fail "101 sin cabecera 'Upgrade: websocket': nginx.conf oculta Upgrade (proxy_hide_header)."
