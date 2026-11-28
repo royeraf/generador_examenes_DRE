@@ -19,7 +19,7 @@ onMounted(() => {
   if (!host.value) return
   resizeObserver = new ResizeObserver((entries) => {
     const nextWidth = entries[0]?.contentRect.width ?? 0
-    if (nextWidth > 0) width.value = Math.max(300, nextWidth)
+    if (nextWidth > 0) width.value = Math.max(240, nextWidth)
   })
   resizeObserver.observe(host.value)
 })

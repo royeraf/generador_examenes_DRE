@@ -103,22 +103,28 @@ function plural(cantidad: number, singular: string, pluralForm: string): string 
           </span>
 
           <div class="min-w-0 flex-1">
-            <h4 class="text-sm font-black text-slate-800 dark:text-white leading-tight truncate" :title="item.nombre">{{ item.nombre }}</h4>
+            <div class="flex items-start justify-between gap-2">
+              <h4 class="text-sm font-black text-slate-800 dark:text-white leading-tight line-clamp-2" :title="item.nombre">{{ item.nombre }}</h4>
+              <span
+                class="hidden min-[440px]:inline-flex shrink-0 items-center gap-1 rounded-full border px-2 py-0.5 text-[9px] font-black uppercase tracking-wide"
+                :class="estadoConfig(item).badge"
+              >
+                <span class="w-1.5 h-1.5 rounded-full" :class="estadoConfig(item).dot"></span>
+                {{ estadoConfig(item).label }}
+              </span>
+            </div>
             <p class="mt-0.5 text-[11px] font-semibold text-slate-400 dark:text-slate-500 truncate">
-              <template v-if="modo === 'evaluacion'">
-                {{ item.detalle || 'Sin grado' }} · {{ plural(item.participantes ?? 0, 'participante', 'participantes') }}
-              </template>
+              <template v-if="modo === 'evaluacion'">{{ item.detalle || 'Sin grado' }}</template>
               <template v-else>{{ item.detalle || (modo === 'docente' ? 'Docente de la institución' : 'Institución educativa') }}</template>
             </p>
+            <span
+              class="mt-1.5 inline-flex min-[440px]:hidden items-center gap-1 rounded-full border px-2 py-0.5 text-[9px] font-black uppercase tracking-wide"
+              :class="estadoConfig(item).badge"
+            >
+              <span class="w-1.5 h-1.5 rounded-full" :class="estadoConfig(item).dot"></span>
+              {{ estadoConfig(item).label }}
+            </span>
           </div>
-
-          <span
-            class="shrink-0 inline-flex items-center gap-1 rounded-full border px-2 py-0.5 text-[9px] font-black uppercase tracking-wide"
-            :class="estadoConfig(item).badge"
-          >
-            <span class="w-1.5 h-1.5 rounded-full" :class="estadoConfig(item).dot"></span>
-            {{ estadoConfig(item).label }}
-          </span>
         </div>
 
         <div class="mt-4 flex items-end justify-between gap-3">

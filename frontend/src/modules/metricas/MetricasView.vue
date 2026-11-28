@@ -590,15 +590,17 @@ const mapaSubtitulo = computed(() => (
     <main class="flex-1 w-full max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-5 md:py-8 space-y-5 md:space-y-8 relative z-10">
 
       <!-- Barra de contexto y actualización -->
-      <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
-        <div class="flex items-center gap-2 text-[11px] font-black uppercase tracking-widest text-slate-400 dark:text-slate-500">
-          <Activity class="w-4 h-4 text-indigo-500" />
-          Panel de control
-          <span class="w-1 h-1 rounded-full bg-slate-300 dark:bg-slate-700"></span>
-          {{ rolLabel }}
+      <div class="flex flex-col md:flex-row md:items-center justify-between gap-3">
+        <div class="flex items-center gap-2 min-w-0 text-[11px] font-black uppercase tracking-widest text-slate-400 dark:text-slate-500">
+          <Activity class="w-4 h-4 text-indigo-500 shrink-0" />
+          <span class="truncate">Panel de control</span>
+          <span class="hidden md:inline-flex items-center gap-2 min-w-0">
+            <span class="w-1 h-1 rounded-full bg-slate-300 dark:bg-slate-700 shrink-0"></span>
+            <span class="truncate">{{ rolLabel }}</span>
+          </span>
         </div>
         <div class="flex items-center gap-2">
-          <span class="hidden sm:inline-flex items-center gap-1.5 text-[11px] font-bold text-slate-400 dark:text-slate-500">
+          <span class="hidden md:inline-flex items-center gap-1.5 text-[11px] font-bold text-slate-400 dark:text-slate-500">
             <Clock class="w-3.5 h-3.5" />
             Actualizado {{ horaActualizacion }}
           </span>
@@ -682,7 +684,7 @@ const mapaSubtitulo = computed(() => (
                 <p class="text-[9px] font-black uppercase tracking-[0.18em] text-white/70">Composición por área</p>
                 <span class="text-[10px] font-bold text-white/60">{{ areaTotal }} exámenes</span>
               </div>
-              <div class="flex items-center gap-5">
+              <div class="flex flex-col min-[440px]:flex-row items-center gap-4 min-[440px]:gap-5">
                 <EstadoDonut
                   :segments="areaSegments"
                   :total="areaTotal"
@@ -691,7 +693,7 @@ const mapaSubtitulo = computed(() => (
                   :size="132"
                   on-dark
                 />
-                <div class="flex-1 min-w-0 space-y-3">
+                <div class="w-full min-[440px]:flex-1 min-w-0 space-y-3">
                   <div v-for="segment in areaSegments" :key="segment.key">
                     <div class="flex items-center justify-between gap-2">
                       <span class="flex items-center gap-1.5 text-[11px] font-bold text-white/85">
@@ -714,7 +716,7 @@ const mapaSubtitulo = computed(() => (
         </section>
 
         <!-- ── Indicadores clave ────────────────────────────────────────────── -->
-        <section class="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-4 gap-4">
+        <section class="grid grid-cols-2 lg:grid-cols-4 gap-3 sm:gap-4">
           <KpiCard
             v-for="kpi in kpis"
             :key="kpi.label"
@@ -748,7 +750,7 @@ const mapaSubtitulo = computed(() => (
                 <span class="inline-flex items-center gap-1.5 text-[10px] font-bold text-slate-500 dark:text-slate-400">
                   <span class="w-2 h-2 rounded-full bg-indigo-400"></span> Matemática
                 </span>
-                <span class="hidden sm:inline-flex items-center gap-1 rounded-full bg-slate-100 dark:bg-slate-800 px-2.5 py-1 text-[10px] font-black text-slate-600 dark:text-slate-300 tabular-nums">
+                <span class="hidden xl:inline-flex items-center gap-1 rounded-full bg-slate-100 dark:bg-slate-800 px-2.5 py-1 text-[10px] font-black text-slate-600 dark:text-slate-300 tabular-nums whitespace-nowrap shrink-0">
                   {{ totalTendencia }} en 6 meses
                 </span>
               </div>
@@ -1069,7 +1071,7 @@ const mapaSubtitulo = computed(() => (
 
           <div v-else-if="distribucion && vistaDistribucion === 'graficos'" class="grid grid-cols-1 lg:grid-cols-2 gap-4 items-start">
             <div class="rounded-2xl border border-slate-300/60 dark:border-slate-800 bg-white dark:bg-slate-900 p-5 shadow-sm">
-              <div class="flex items-start justify-between gap-3 mb-4">
+              <div class="flex flex-col min-[440px]:flex-row min-[440px]:items-start justify-between gap-3 mb-4">
                 <div class="flex items-center gap-2.5 min-w-0">
                   <div class="w-9 h-9 rounded-lg bg-teal-50 dark:bg-teal-500/10 border border-teal-100 dark:border-teal-500/20 flex items-center justify-center text-teal-600 dark:text-teal-400 shrink-0">
                     <MapPin class="w-4.5 h-4.5" />
@@ -1079,7 +1081,7 @@ const mapaSubtitulo = computed(() => (
                     <p class="text-[10px] font-semibold text-slate-400 dark:text-slate-500">{{ avanceSubtitulo }}</p>
                   </div>
                 </div>
-                <div class="text-right shrink-0">
+                <div class="text-left min-[440px]:text-right shrink-0">
                   <p class="text-2xl font-black text-teal-600 dark:text-teal-400 leading-none tabular-nums">{{ avanceGlobalPct }}%</p>
                   <p class="text-[9px] font-black text-slate-400 dark:text-slate-500 uppercase tracking-wider mt-1">Avance global</p>
                 </div>
@@ -1106,7 +1108,7 @@ const mapaSubtitulo = computed(() => (
             </div>
 
             <div class="rounded-2xl border border-slate-300/60 dark:border-slate-800 bg-white dark:bg-slate-900 p-5 shadow-sm">
-              <div class="flex items-start justify-between gap-3 mb-4">
+              <div class="flex flex-col min-[440px]:flex-row min-[440px]:items-start justify-between gap-3 mb-4">
                 <div class="flex items-center gap-2.5 min-w-0">
                   <div class="w-9 h-9 rounded-lg bg-indigo-50 dark:bg-indigo-500/10 border border-indigo-100 dark:border-indigo-500/20 flex items-center justify-center text-indigo-600 dark:text-indigo-400 shrink-0">
                     <GraduationCap class="w-4.5 h-4.5" />
@@ -1116,7 +1118,7 @@ const mapaSubtitulo = computed(() => (
                     <p class="text-[10px] font-semibold text-slate-400 dark:text-slate-500">Estudiantes activos registrados en cada IE.</p>
                   </div>
                 </div>
-                <div class="text-right shrink-0">
+                <div class="text-left min-[440px]:text-right shrink-0">
                   <p class="text-2xl font-black text-indigo-600 dark:text-indigo-400 leading-none tabular-nums">{{ distribucion.totales.estudiantes }}</p>
                   <p class="text-[9px] font-black text-slate-400 dark:text-slate-500 uppercase tracking-wider mt-1">Estudiantes</p>
                 </div>

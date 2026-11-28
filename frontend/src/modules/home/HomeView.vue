@@ -175,9 +175,10 @@ const toggleReorganize = () => {
 };
 
 const resetOrder = () => {
-  const userKey = auth.user?.dni || auth.userRole || 'guest';
-  localStorage.removeItem(`sieva_mgmt_order_${userKey}`);
+  // Vuelve al orden original, lo persiste y cierra el modo reorganización.
   orderedManagementItems.value = [...managementItems.value];
+  saveOrder();
+  isReorganizing.value = false;
   Toast.fire({ icon: 'success', title: 'Organización restablecida' });
 };
 
@@ -193,29 +194,29 @@ const onDragStart = (index: number, event: DragEvent) => {
 const onDragOver = (index: number, event: DragEvent) => {
   if (!isReorganizing.value) return;
   event.preventDefault();
-  if (dragIndex.value !== index) {
-    dragOverIndex.value = index;
-  }
+  if (event.dataTransfer) event.dataTransfer.dropEffect = 'move';
+  if (dragIndex.value === null || dragIndex.value === index) return;
+
+  // Reordena en vivo: la tarjeta arrastrada ocupa el hueco y sigue al cursor.
+  const items = [...orderedManagementItems.value];
+  const [draggedItem] = items.splice(dragIndex.value, 1);
+  if (!draggedItem) return;
+  items.splice(index, 0, draggedItem);
+  orderedManagementItems.value = items;
+  dragIndex.value = index;
+  dragOverIndex.value = index;
 };
 
-const onDrop = (index: number, event: DragEvent) => {
+const onDrop = (_index: number, event: DragEvent) => {
   if (!isReorganizing.value) return;
   event.preventDefault();
-  if (dragIndex.value !== null && dragIndex.value !== index) {
-    const items = [...orderedManagementItems.value];
-    const draggedItem = items[dragIndex.value];
-    if (draggedItem) {
-      items.splice(dragIndex.value, 1);
-      items.splice(index, 0, draggedItem);
-      orderedManagementItems.value = items;
-      saveOrder();
-    }
-  }
+  saveOrder();
   dragIndex.value = null;
   dragOverIndex.value = null;
 };
 
 const onDragEnd = () => {
+  if (isReorganizing.value && dragIndex.value !== null) saveOrder();
   dragIndex.value = null;
   dragOverIndex.value = null;
 };
@@ -363,7 +364,7 @@ const onDragEnd = () => {
         </section>
 
         <!-- Gestión -->
-        <section v-if="hasManagement" class="space-y-2 w-full">
+        <section v-if="hasManagement" class="space-y-2 w-full" :class="isReorganizing ? 'mgmt-editing' : ''">
           <div class="flex items-center justify-between gap-2 mb-3">
             <div class="flex items-center gap-1.5">
               <LayoutGrid class="w-3.5 h-3.5 text-slate-400" />
@@ -414,7 +415,11 @@ const onDragEnd = () => {
           </p>
 
           <!-- Vista cuadrícula -->
-          <div v-if="viewMode === 'grid'" class="grid grid-cols-3 gap-2">
+          <div
+            v-if="viewMode === 'grid'"
+            class="grid grid-cols-3 gap-2"
+            :class="isReorganizing ? 'rounded-xl border-2 border-teal-400/70 bg-teal-50/30 p-2 -m-2 dark:border-teal-500/50 dark:bg-teal-950/10' : ''"
+          >
             <div
               v-for="(item, i) in orderedManagementItems"
               :key="item.route"
@@ -424,13 +429,13 @@ const onDragEnd = () => {
               @drop="onDrop(i, $event)"
               @dragend="onDragEnd"
               @click="!isReorganizing && router.push(item.route)"
-              class="mgmt-card select-none group relative flex flex-col items-center justify-center gap-2 px-1.5 py-3 aspect-square rounded-xl bg-white dark:bg-slate-900 border border-slate-300 dark:border-slate-800 shadow-sm transition-all duration-150 will-change-transform"
+              class="mgmt-card select-none group relative flex flex-col items-center justify-center gap-2 px-1.5 py-3 aspect-square rounded-xl bg-white dark:bg-slate-900 shadow-sm transition-all duration-150 will-change-transform"
               :class="[
                 isReorganizing
-                  ? 'cursor-grab active:cursor-grabbing hover:border-teal-300 dark:hover:border-teal-700 hover:shadow-md'
-                  : 'cursor-pointer hover:z-20 hover:border-teal-300 dark:hover:border-teal-700 hover:shadow-md hover:-translate-y-0.5',
-                dragIndex === i ? 'opacity-40 border-dashed border-slate-400 dark:border-slate-500' : '',
-                dragOverIndex === i && dragIndex !== i ? 'ring-2 ring-teal-500/70 border-teal-500 bg-teal-50/40 dark:bg-teal-950/20' : ''
+                  ? 'cursor-grab active:cursor-grabbing border-2 border-dashed border-teal-400/80 bg-teal-50/40 shadow-[0_0_0_3px_rgba(20,184,166,0.10)] hover:border-teal-500 hover:shadow-md dark:border-teal-500/70 dark:bg-teal-950/20'
+                  : 'cursor-pointer border border-slate-300 dark:border-slate-800 hover:z-20 hover:border-teal-300 dark:hover:border-teal-700 hover:shadow-md hover:-translate-y-0.5',
+                dragIndex === i ? 'z-30 scale-[1.05] -rotate-2 !border-solid !border-teal-500 !bg-white shadow-xl shadow-teal-500/30 dark:!bg-slate-800' : '',
+                dragOverIndex === i && dragIndex !== i ? 'ring-2 ring-teal-500/70 bg-teal-50/60 dark:bg-teal-950/30' : ''
               ]"
             >
               <!-- Drag Handle -->
@@ -467,7 +472,10 @@ const onDragEnd = () => {
           <!-- Vista listado -->
           <div
             v-else
-            class="bg-white dark:bg-slate-900 rounded-2xl border border-slate-300 dark:border-slate-800 overflow-hidden shadow-sm divide-y divide-slate-200 dark:divide-slate-800"
+            class="bg-white dark:bg-slate-900 rounded-2xl overflow-hidden shadow-sm divide-y divide-slate-200 dark:divide-slate-800"
+            :class="isReorganizing
+              ? 'border-2 border-teal-400/70 ring-2 ring-teal-500/20 dark:border-teal-500/50'
+              : 'border border-slate-300 dark:border-slate-800'"
           >
             <div
               v-for="(item, i) in orderedManagementItems"
@@ -483,7 +491,7 @@ const onDragEnd = () => {
                 isReorganizing
                   ? 'cursor-grab active:cursor-grabbing hover:bg-slate-50/50 dark:hover:bg-slate-800/30'
                   : 'cursor-pointer hover:bg-slate-50 dark:hover:bg-slate-800/60',
-                dragIndex === i ? 'opacity-40 bg-slate-100 dark:bg-slate-800/40' : '',
+                dragIndex === i ? 'z-10 !bg-teal-50 ring-2 ring-teal-500/60 shadow-md dark:!bg-teal-950/30' : '',
                 dragOverIndex === i && dragIndex !== i ? 'bg-teal-50/50 dark:bg-teal-950/20' : ''
               ]"
             >
@@ -669,6 +677,41 @@ const onDragEnd = () => {
 
 .mgmt-card:hover .mgmt-icon {
   transform: scale(1.12) rotate(-5deg);
+}
+
+/* ── Modo reorganización: iconos vibrando ─────────── */
+.mgmt-editing .mgmt-icon {
+  animation: mgmtWiggle 0.6s ease-in-out infinite;
+  transform-origin: 50% 80%;
+}
+
+.mgmt-editing .mgmt-card:nth-child(3n + 1) .mgmt-icon {
+  animation-delay: -0.15s;
+}
+
+.mgmt-editing .mgmt-card:nth-child(3n + 2) .mgmt-icon {
+  animation-delay: -0.3s;
+}
+
+.mgmt-editing .mgmt-card:nth-child(3n) .mgmt-icon {
+  animation-delay: -0.45s;
+}
+
+@keyframes mgmtWiggle {
+  0%,
+  100% {
+    transform: rotate(-4deg) scale(1.04);
+  }
+
+  50% {
+    transform: rotate(4deg) scale(1.04);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .mgmt-editing .mgmt-icon {
+    animation: none;
+  }
 }
 
 /* ── Logo cycle ───────────────────────────────────── */
