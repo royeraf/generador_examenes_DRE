@@ -3,13 +3,12 @@ import { ref, computed, onMounted, watch } from 'vue';
 import {
   BookOpen, Calculator, Sparkles, GraduationCap, Users, ArrowRight,
   BarChart3, Building2, MapPin, ClipboardList, Loader2, ChevronRight, School,
-  SlidersHorizontal, Check, GripVertical, UserCog, Activity,
-  LayoutGrid, RotateCcw, List, MessageSquareWarning
+  Check, GripVertical, UserCog, Activity,
+  LayoutGrid, RotateCcw, List, MessageSquareWarning, Pencil, X
 } from 'lucide-vue-next';
 import { useRouter } from 'vue-router';
 import { useAuthStore } from '../../stores/auth';
 import UserBadge from '../../shared/components/UserBadge.vue';
-import BaseButton from '../../shared/components/BaseButton.vue';
 import Footer from '../../shared/components/Footer.vue';
 import ReporteIncidente from './components/ReporteIncidente.vue';
 import { Toast } from '../../shared/utils/swal';
@@ -111,6 +110,8 @@ const nombreCompleto = computed(() => {
 
 // Drag and drop / Reorder state
 const isReorganizing = ref(false);
+/** Orden que había al entrar en modo edición (para "Cancelar"). */
+const ordenAntesDeEditar = ref<NavItem[]>([]);
 const dragIndex = ref<number | null>(null);
 const dragOverIndex = ref<number | null>(null);
 const orderedManagementItems = ref<NavItem[]>([]);
@@ -170,8 +171,20 @@ const toggleReorganize = () => {
     saveOrder();
     isReorganizing.value = false;
   } else {
+    // Foto del orden actual: "Cancelar" vuelve aquí sin dejar rastro.
+    ordenAntesDeEditar.value = [...orderedManagementItems.value];
     isReorganizing.value = true;
   }
+};
+
+const cancelarReorganize = () => {
+  // El arrastre ya persiste en cada drop, así que deshacer exige volver a
+  // guardar el orden que había al entrar en el modo edición.
+  orderedManagementItems.value = [...ordenAntesDeEditar.value];
+  saveOrder();
+  dragIndex.value = null;
+  dragOverIndex.value = null;
+  isReorganizing.value = false;
 };
 
 const resetOrder = () => {
@@ -380,29 +393,49 @@ const onDragEnd = () => {
               >
                 <component :is="viewMode === 'grid' ? List : LayoutGrid" class="w-3.5 h-3.5" />
               </button>
-              <BaseButton
-                v-if="isReorganizing"
+
+              <!-- Reorganizar: solo lápiz -->
+              <button
+                v-if="!isReorganizing"
                 type="button"
-                size="xs"
-                variant="secondary"
-                @click="resetOrder"
-              >
-                <template #icon>
-                  <RotateCcw class="w-3.5 h-3.5" />
-                </template>
-                Restablecer
-              </BaseButton>
-              <BaseButton
-                type="button"
-                size="xs"
-                :variant="isReorganizing ? 'primary' : 'secondary'"
+                title="Reorganizar accesos"
+                aria-label="Reorganizar accesos"
+                class="inline-flex items-center justify-center w-7 h-7 rounded-lg text-slate-400 dark:text-slate-500 bg-white dark:bg-slate-800 border border-slate-200 dark:border-slate-700 hover:bg-slate-50 dark:hover:bg-slate-700 hover:text-slate-600 dark:hover:text-slate-300 transition-colors cursor-pointer"
                 @click="toggleReorganize"
               >
-                <template #icon>
-                  <component :is="isReorganizing ? Check : SlidersHorizontal" class="w-3.5 h-3.5" />
-                </template>
-                {{ isReorganizing ? 'Guardar' : 'Reorganizar' }}
-              </BaseButton>
+                <Pencil class="w-3.5 h-3.5" />
+              </button>
+
+              <!-- En edición: restablecer · cancelar · confirmar -->
+              <template v-else>
+                <button
+                  type="button"
+                  title="Restablecer orden predeterminado"
+                  aria-label="Restablecer orden predeterminado"
+                  class="inline-flex items-center justify-center w-7 h-7 rounded-lg text-slate-400 dark:text-slate-500 bg-white dark:bg-slate-800 border border-slate-200 dark:border-slate-700 hover:bg-slate-50 dark:hover:bg-slate-700 hover:text-slate-600 dark:hover:text-slate-300 transition-colors cursor-pointer"
+                  @click="resetOrder"
+                >
+                  <RotateCcw class="w-3.5 h-3.5" />
+                </button>
+                <button
+                  type="button"
+                  title="Cancelar sin guardar"
+                  aria-label="Cancelar sin guardar"
+                  class="inline-flex items-center justify-center w-7 h-7 rounded-lg text-slate-400 dark:text-slate-500 bg-white dark:bg-slate-800 border border-slate-200 dark:border-slate-700 hover:bg-slate-50 dark:hover:bg-slate-700 hover:text-rose-500 dark:hover:text-rose-400 transition-colors cursor-pointer"
+                  @click="cancelarReorganize"
+                >
+                  <X class="w-3.5 h-3.5" />
+                </button>
+                <button
+                  type="button"
+                  title="Guardar orden"
+                  aria-label="Guardar orden"
+                  class="inline-flex items-center justify-center w-7 h-7 rounded-lg text-white bg-teal-500 border border-teal-500 hover:bg-teal-600 hover:border-teal-600 shadow-sm transition-colors cursor-pointer"
+                  @click="toggleReorganize"
+                >
+                  <Check class="w-3.5 h-3.5" />
+                </button>
+              </template>
             </div>
           </div>
 
