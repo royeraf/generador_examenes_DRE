@@ -18,6 +18,8 @@ const props = defineProps<{
     isBreakdownValid?: boolean;
     fillHeight?: boolean;
     collapsed?: boolean;
+    /** Modo embebido (dentro del modal de tema): sin botón de colapso ni footer de generar. */
+    embedded?: boolean;
 }>();
 
 const emit = defineEmits<{
@@ -93,7 +95,7 @@ const allSelectedInTab = computed(() => {
 </script>
 
 <template>
-    <div class="flex flex-col h-full bg-transparent">
+    <div class="flex flex-col h-full min-h-0 overflow-hidden bg-transparent">
         
         <!-- Header -->
         <div class="h-14 px-3 border-b border-slate-300 dark:border-slate-700 flex items-center shrink-0" :class="collapsed ? 'justify-center' : 'justify-between'">
@@ -103,7 +105,7 @@ const allSelectedInTab = computed(() => {
                     {{ selectedDesempenosCount }}
                 </span>
             </div>
-            <button @click="emit('toggle-collapse')" class="hidden lg:inline-flex p-1.5 rounded-lg text-slate-400 hover:text-slate-600 dark:hover:text-slate-200 hover:bg-slate-100 dark:hover:bg-slate-700 transition-colors shrink-0 cursor-pointer" :title="collapsed ? 'Expandir' : 'Colapsar'">
+            <button v-if="!embedded" @click="emit('toggle-collapse')" class="hidden lg:inline-flex p-1.5 rounded-lg text-slate-400 hover:text-slate-600 dark:hover:text-slate-200 hover:bg-slate-100 dark:hover:bg-slate-700 transition-colors shrink-0 cursor-pointer" :title="collapsed ? 'Expandir' : 'Colapsar'">
                 <PanelRight class="w-4 h-4" />
             </button>
         </div>
@@ -176,7 +178,7 @@ const allSelectedInTab = computed(() => {
         </div>
 
         <!-- Generate Button fixed at bottom -->
-        <div v-if="!collapsed" class="p-4 border-t border-slate-300 dark:border-slate-700 shrink-0 bg-white dark:bg-slate-800">
+        <div v-if="!collapsed && !embedded" class="p-4 border-t border-slate-300 dark:border-slate-700 shrink-0 bg-white dark:bg-slate-800">
             <BaseButton variant="primary" block
                 :disabled="loading || !selectedGradoId || selectedDesempenoIds.length === 0 || isBreakdownValid === false"
                 :loading="loading" @click="emit('generar-preguntas')">

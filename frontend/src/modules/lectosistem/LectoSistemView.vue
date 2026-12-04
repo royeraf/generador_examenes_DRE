@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { shallowRef, ref, computed, onMounted, onUnmounted, watch } from 'vue';
+import { shallowRef, ref, computed, onMounted, onUnmounted, watch, nextTick } from 'vue';
 
 // import Sistematizador from '../generador/components/Sistematizador.vue';
 import { useLectoSistem } from './composables/useLectoSistem';
@@ -13,7 +13,7 @@ import {
   GraduationCap, FileText, Loader2, X,
   CloudUpload, Plus, Hash, Target,
   Eye, Send, PanelLeft, BookOpen, MoreVertical,
-  Lightbulb, UserRound, Link2
+  Lightbulb, UserRound, Link2, AlertTriangle, Maximize2, ArrowUp
 } from 'lucide-vue-next';
 
 import Checkbox from '../../shared/components/Checkbox.vue';
@@ -115,6 +115,35 @@ function openTextoPreviewById(textoId: number, fileIdx: number) {
 // const loadingLink = shallowRef<string | null>(null);
 const loadingWordDownload = shallowRef<string | null>(null);
 const downloadingPreviewWord = ref(false);
+
+// Compositor tipo chat para el tema de la lectura generada con IA.
+const temaTextareaRef = ref<HTMLTextAreaElement | null>(null);
+const showTemaModal = ref(false);
+
+function resizeTemaTextarea() {
+  const el = temaTextareaRef.value;
+  if (!el) return;
+  el.style.height = 'auto';
+  el.style.height = `${Math.min(el.scrollHeight, 360)}px`;
+}
+
+function onEscapeTemaModal(event: KeyboardEvent) {
+  if (event.key === 'Escape' && showTemaModal.value) {
+    showTemaModal.value = false;
+  }
+}
+
+watch(temaLectura, () => {
+  nextTick(resizeTemaTextarea);
+});
+
+watch(showTemaModal, (abierto) => {
+  if (abierto) nextTick(resizeTemaTextarea);
+});
+
+watch(useTextoBase, (usaTextos) => {
+  if (usaTextos) showTemaModal.value = false;
+});
 
 // Asignar examen modal
 const showTextosModal = shallowRef(false);
@@ -287,11 +316,31 @@ function clampBreakdownValue(value: number): number {
 }
 
 async function onGenerarPreguntas() {
+  if (loading.value) return;
   if (!isDesktop.value) {
     mobileTab.value = 'results';
   }
   await generarPreguntas();
 }
+
+function enviarTemaDesdeModal() {
+  if (loading.value || !temaLectura.value.trim()) return;
+  void onGenerarPreguntas();
+  // Si la validación falló (sin grado, sin desempeños...), el modal queda
+  // abierto para mostrar el error; si todo está bien, se cierra y se ven los
+  // resultados.
+  if (!error.value) {
+    showTemaModal.value = false;
+  }
+}
+
+onMounted(() => {
+  window.addEventListener('keydown', onEscapeTemaModal);
+});
+
+onUnmounted(() => {
+  window.removeEventListener('keydown', onEscapeTemaModal);
+});
 
 async function confirmarLimpiarHistorial() {
   const confirmed = await showDeleteConfirm('¿Limpiar todo el historial?', 'Se eliminarán todos los exámenes guardados');
@@ -553,32 +602,36 @@ onMounted(async () => {
                   </button>
                 </div>
 
-                <!-- Panel informativo: Modo Generar con IA -->
+                <!-- Acceso al chat de tema (modal) -->
                 <div v-if="!useTextoBase" class="space-y-2.5">
-                  <div class="p-3 bg-teal-50/70 dark:bg-teal-950/30 border border-teal-200/80 dark:border-teal-800/50 rounded-xl flex items-start gap-2.5">
-                    <Sparkles class="w-4 h-4 text-teal-600 dark:text-teal-400 shrink-0 mt-0.5" />
-                    <p class="text-xs text-teal-800 dark:text-teal-300 leading-relaxed font-medium">
-                      La IA redactará una lectura inédita adaptada al tipo y formato textual seleccionados arriba.
-                    </p>
-                  </div>
+                  <button
+                    type="button"
+                    @click="showTemaModal = true"
+                    class="w-full text-left rounded-2xl border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-900 p-3 shadow-sm hover:border-teal-400 dark:hover:border-teal-500 hover:shadow-md transition-all group cursor-pointer"
+                  >
+                    <div class="flex items-center gap-2.5">
+                      <div class="w-9 h-9 rounded-full bg-gradient-to-br from-teal-400 to-emerald-500 text-white flex items-center justify-center shrink-0 shadow-sm group-hover:scale-105 transition-transform">
+                        <Sparkles class="w-4 h-4" />
+                      </div>
+                      <div class="flex-1 min-w-0">
+                        <div class="flex items-center justify-between gap-2">
+                          <p class="text-xs font-bold text-slate-700 dark:text-slate-200">Tema de la lectura</p>
+                          <Maximize2 class="w-3.5 h-3.5 text-slate-400 group-hover:text-teal-500 shrink-0 transition-colors" />
+                        </div>
+                        <p class="text-[10px] text-slate-500 dark:text-slate-400 truncate mt-0.5">
+                          {{ temaLectura.trim() || 'Describe el tema con la IA' }}
+                        </p>
+                      </div>
+                    </div>
+                  </button>
 
-                  <!-- Tema que abordará la lectura generada -->
-                  <div class="p-3 bg-slate-50 dark:bg-slate-950 border border-slate-300 dark:border-slate-700 rounded-xl space-y-2">
-                    <label for="lecto-tema" class="flex items-center gap-1.5 text-[10px] font-semibold uppercase tracking-wider text-slate-500 dark:text-slate-400">
-                      <Lightbulb class="w-3 h-3" /> Tema de la lectura
-                    </label>
-                    <input
-                      id="lecto-tema"
-                      v-model="temaLectura"
-                      type="text"
-                      maxlength="300"
-                      placeholder="Ej.: El cuidado del agua en Huánuco"
-                      class="w-full bg-white dark:bg-slate-700 border border-slate-300 dark:border-slate-600 rounded-xl py-2 px-3 text-xs font-bold text-slate-700 dark:text-slate-200 placeholder:font-normal placeholder:text-slate-400 dark:placeholder:text-slate-500 outline-none focus:ring-2 focus:ring-teal-500/50 focus:border-teal-500 transition-all"
-                    />
-                    <p class="text-[10px] text-slate-500 dark:text-slate-400 leading-relaxed">
-                      La lectura se marcará como <span class="font-bold">Generado por el sistema</span>. Si dejas el tema vacío, la IA lo propondrá.
-                    </p>
-                  </div>
+                  <p class="text-[10px] text-slate-500 dark:text-slate-400 leading-relaxed">
+                    La lectura se marcará como <span class="font-bold">Generado por el sistema</span>.
+                  </p>
+
+                  <p v-if="error" class="flex items-start gap-1.5 text-[10px] text-red-500 dark:text-red-400 leading-relaxed">
+                    <AlertTriangle class="w-3 h-3 shrink-0 mt-0.5" /> {{ error }}
+                  </p>
                 </div>
 
                 <!-- Panel interactivo: Modo Usar mis textos (Dropzone sugerente) -->
@@ -871,6 +924,135 @@ onMounted(async () => {
         </div>
       </Transition>
     </Teleport>
+
+    <!-- Modal: chat para describir el tema de la lectura -->
+    <Teleport to="body">
+      <Transition name="modal">
+        <div v-if="showTemaModal" class="fixed inset-0 z-[100] flex items-end sm:items-center justify-center p-0 sm:p-4" @click.self="showTemaModal = false">
+          <div class="absolute inset-0 bg-slate-950/60 backdrop-blur-sm" @click="showTemaModal = false"></div>
+
+          <div class="relative w-full sm:max-w-5xl xl:max-w-6xl bg-white dark:bg-slate-800 rounded-t-2xl sm:rounded-2xl shadow-2xl border-0 sm:border border-slate-300 dark:border-slate-700 flex flex-col max-h-[92dvh] sm:max-h-[90vh]">
+            <!-- Header -->
+            <div class="flex items-center justify-between gap-3 px-5 py-4 border-b border-slate-200 dark:border-slate-700 shrink-0">
+              <div class="flex items-center gap-2.5 min-w-0">
+                <div class="w-9 h-9 rounded-full bg-gradient-to-br from-teal-400 to-emerald-500 text-white flex items-center justify-center shrink-0">
+                  <Sparkles class="w-4 h-4" />
+                </div>
+                <div class="min-w-0">
+                  <h3 class="text-sm sm:text-base font-bold text-slate-800 dark:text-white">Tema de la lectura</h3>
+                  <p class="text-[11px] text-slate-500 dark:text-slate-400">Elige el tema y los desempeños que evaluarás.</p>
+                </div>
+              </div>
+              <button @click="showTemaModal = false" class="p-1.5 rounded-lg hover:bg-slate-100 dark:hover:bg-slate-700 text-slate-400 hover:text-slate-600 dark:hover:text-slate-200 transition-colors cursor-pointer" title="Cerrar">
+                <X class="w-4 h-4" />
+              </button>
+            </div>
+
+            <!-- Body: tema (izquierda) + desempeños (derecha) -->
+            <div class="flex-1 min-h-0 overflow-y-auto lg:overflow-hidden grid grid-cols-1 lg:grid-cols-[minmax(0,1fr)_minmax(0,1fr)] lg:grid-rows-1">
+              <!-- Columna del tema -->
+              <div class="p-4 sm:p-5 space-y-3.5 lg:overflow-y-auto custom-scrollbar">
+                <!-- Burbuja del asistente -->
+                <div class="flex items-start gap-2.5">
+                  <div class="w-8 h-8 rounded-full bg-gradient-to-br from-teal-400 to-emerald-500 text-white flex items-center justify-center shrink-0 shadow-sm">
+                    <Sparkles class="w-4 h-4" />
+                  </div>
+                  <div class="flex-1 min-w-0 rounded-2xl rounded-tl-md border border-teal-200/80 dark:border-teal-800/50 bg-teal-50/70 dark:bg-teal-950/30 px-3.5 py-2.5">
+                    <p class="text-xs text-teal-800 dark:text-teal-300 leading-relaxed font-medium">
+                      Describe el tema de la lectura. Puedes mencionar el lugar, los personajes o el enfoque que quieres.
+                    </p>
+                  </div>
+                </div>
+
+                <!-- Compositor -->
+                <div class="rounded-2xl border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-900 p-3 shadow-sm transition-all focus-within:ring-2 focus-within:ring-teal-500/40 focus-within:border-teal-500">
+                  <label for="lecto-tema-modal" class="flex items-center gap-1.5 px-0.5 mb-1.5 text-[10px] font-semibold uppercase tracking-wider text-slate-500 dark:text-slate-400">
+                    <Lightbulb class="w-3 h-3" /> Tema de la lectura
+                  </label>
+                  <textarea
+                    ref="temaTextareaRef"
+                    id="lecto-tema-modal"
+                    v-model="temaLectura"
+                    rows="9"
+                    maxlength="300"
+                    placeholder="Ej.: Una historia sobre el cuidado del agua en Huánuco, con personajes escolares..."
+                    class="w-full min-h-[220px] max-h-[45vh] resize-none bg-transparent border-0 outline-none text-sm sm:text-base font-semibold text-slate-700 dark:text-slate-200 placeholder:font-normal placeholder:text-slate-400 dark:placeholder:text-slate-500 leading-relaxed custom-scrollbar"
+                    @input="resizeTemaTextarea"
+                    @keydown.enter.exact.prevent="enviarTemaDesdeModal"
+                  ></textarea>
+
+                  <div class="flex items-center justify-between gap-2 pt-2.5 border-t border-slate-200 dark:border-slate-700">
+                    <div class="flex flex-wrap items-center gap-2 min-w-0">
+                      <span class="inline-flex items-center gap-1 rounded-full border border-teal-200 dark:border-teal-800/60 bg-teal-50 dark:bg-teal-900/30 px-2 py-0.5 text-[9px] font-bold text-teal-600 dark:text-teal-400">
+                        <Sparkles class="w-3 h-3 shrink-0" /> Generado por el sistema
+                      </span>
+                      <span class="text-[9px] text-slate-400 dark:text-slate-500">
+                        {{ temaLectura.length }}/300
+                      </span>
+                    </div>
+                    <div class="w-10 h-10 shrink-0">
+                      <Transition name="send-pop">
+                        <button
+                          v-if="temaLectura.trim() || loading"
+                          type="button"
+                          @click="enviarTemaDesdeModal"
+                          :disabled="loading"
+                          class="w-10 h-10 shrink-0 rounded-full flex items-center justify-center bg-gradient-to-br from-teal-400 to-emerald-500 text-white shadow-sm hover:brightness-110 active:scale-95 disabled:opacity-50 disabled:cursor-not-allowed transition-all cursor-pointer"
+                          title="Generar examen con este tema"
+                          aria-label="Generar examen con este tema"
+                        >
+                          <Loader2 v-if="loading" class="w-4 h-4 animate-spin" />
+                          <ArrowUp v-else class="w-5 h-5 stroke-[2.5]" />
+                        </button>
+                      </Transition>
+                    </div>
+                  </div>
+                </div>
+
+                <p v-if="error" class="flex items-start gap-1.5 text-[11px] text-red-500 dark:text-red-400 leading-relaxed">
+                  <AlertTriangle class="w-3.5 h-3.5 shrink-0 mt-0.5" /> {{ error }}
+                </p>
+
+                <p class="text-[10px] text-slate-400 dark:text-slate-500 text-center">
+                  Enter para generar · Shift+Enter para nueva línea
+                </p>
+              </div>
+
+              <!-- Columna de desempeños -->
+              <div class="min-h-0 flex flex-col border-t lg:border-t-0 lg:border-l border-slate-200 dark:border-slate-700 h-[55dvh] lg:h-full lg:min-h-0 overflow-hidden bg-slate-50/40 dark:bg-slate-950/20">
+                <!-- Selector de grado / público objetivo -->
+                <div class="px-3 pt-3 pb-3 border-b border-slate-200 dark:border-slate-700 shrink-0 bg-white dark:bg-slate-800">
+                  <label class="flex items-center gap-1.5 mb-1.5 text-[10px] font-semibold uppercase tracking-wider text-slate-500 dark:text-slate-400">
+                    <GraduationCap class="w-3.5 h-3.5" /> Grado / Público objetivo
+                  </label>
+                  <div v-if="loadingGrados" class="h-11 bg-slate-100 dark:bg-slate-800 rounded-xl animate-pulse"></div>
+                  <ComboBox v-else v-model="selectedGradoId" :options="gradoOptions" placeholder="Seleccionar grado..." />
+                </div>
+
+                <div class="flex-1 min-h-0 overflow-hidden">
+                  <LectoSistemDesempenos
+                    :desempenos="desempenos"
+                    :selected-desempenos-count="selectedDesempenosCount"
+                    :loading-desempenos="loadingDesempenos"
+                    :selected-grado-id="selectedGradoId"
+                    v-model:active-capacidad-tab="activeCapacidadTab"
+                    :desempenos-por-capacidad="desempenosPorCapacidad"
+                    v-model:selected-desempeno-ids="selectedDesempenoIds"
+                    :loading="loading"
+                    :error="error"
+                    :is-breakdown-valid="isBreakdownValid"
+                    :fill-height="true"
+                    embedded
+                    @select-all-capacidad="selectAllCapacidad"
+                    @deselect-all-capacidad="deselectAllCapacidad"
+                  />
+                </div>
+              </div>
+            </div>
+          </div>
+        </div>
+      </Transition>
+    </Teleport>
   </div>
 </template>
 
@@ -890,5 +1072,40 @@ onMounted(async () => {
 .animate-robot-lecto {
   animation: robot-float-lecto 4s ease-in-out infinite;
   transform-origin: center bottom;
+}
+
+/* Aparición del botón de enviar del compositor de tema */
+.send-pop-enter-active {
+  animation: send-pop-in 240ms cubic-bezier(0.34, 1.56, 0.64, 1);
+}
+
+.send-pop-leave-active {
+  animation: send-pop-out 140ms ease-in forwards;
+}
+
+@keyframes send-pop-in {
+  0% {
+    opacity: 0;
+    transform: scale(0.4) translateY(8px);
+  }
+  70% {
+    opacity: 1;
+    transform: scale(1.08) translateY(0);
+  }
+  100% {
+    opacity: 1;
+    transform: scale(1) translateY(0);
+  }
+}
+
+@keyframes send-pop-out {
+  0% {
+    opacity: 1;
+    transform: scale(1);
+  }
+  100% {
+    opacity: 0;
+    transform: scale(0.5) translateY(4px);
+  }
 }
 </style>
