@@ -22,10 +22,20 @@ class Settings(BaseSettings):
     # tier (404 "no longer available to new users") y los nuevos suelen volver
     # 503 por alta demanda, así que se baja a la siguiente opción y finalmente
     # se reintenta un segundo pase. Se sobreescribe con GEMINI_MODELS=a,b,c
+    #
+    # Lista revisada contra la documentación oficial (noviembre 2026):
+    # - gemini-3.6-flash: estable, reemplazo recomendado de 3-flash-preview.
+    # - gemini-3.5-flash-lite: estable, rápida y económica (sin thinking).
+    # - gemini-3-flash-preview: preview vigente, buen respaldo.
+    # - gemini-3.1-flash-lite: estable hasta mayo 2027.
+    # - gemini-3.8-flash: estable más reciente de la familia 3.x.
+    # Se excluyen gemini-2.5-flash (deprecado; desde el 1-dic-2026 enruta a
+    # 3.5-flash-lite), gemini-3.1-flash-lite-preview (apagado) y Gemini 4
+    # (disponible, pero nuestras claves reciben 429 por cuota).
     gemini_models: str = os.getenv(
         "GEMINI_MODELS",
-        "gemini-3.8-flash,gemini-3.7-flash,gemini-3.5-flash,gemini-2.5-flash,"
-        "gemini-3.5-flash-lite,gemini-flash-latest",
+        "gemini-3.6-flash,gemini-3.5-flash-lite,gemini-3-flash-preview,"
+        "gemini-3.1-flash-lite,gemini-3.8-flash",
     )
 
     # Consulta DNI (RENIEC) - fuente principal + contingencias

@@ -31,7 +31,7 @@ class AIServiceFactory:
             {
                 "id": "gemini",
                 "nombre": "Google Gemini",
-                "descripcion": "Modelo Gemini 2.5 Flash (Standard)",
+                "descripcion": f"Modelo {gemini_service.model_name} (estándar)",
                 "disponible": gemini_service.is_configured()
             },
             {
