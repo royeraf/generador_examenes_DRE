@@ -67,12 +67,20 @@ class TablaRespuestaLecto(BaseModel):
     retroalimentacion_incorrecta: str # 2-3 oraciones explicativas para quien falla
 
 
+class OrigenLectura(BaseModel):
+    """Autor y fuente detectados en el contenido de una lectura proporcionada."""
+    indice: int
+    autor: Optional[str] = None
+    fuente: Optional[str] = None
+
+
 class ExamenLecto(BaseModel):
     titulo: str
     grado: str
     instrucciones: str
     lectura: str
     tema: Optional[str] = None
+    origen_lecturas: Optional[List[OrigenLectura]] = None
     preguntas: List[PreguntaLecto]
     tabla_respuestas: List[TablaRespuestaLecto]
 

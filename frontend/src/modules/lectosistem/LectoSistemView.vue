@@ -638,7 +638,7 @@ onMounted(async () => {
                 <div v-else>
                   <div class="mb-2.5 p-3 bg-slate-50 dark:bg-slate-950 border border-slate-300 dark:border-slate-700 rounded-xl">
                     <p class="text-[10px] text-slate-500 dark:text-slate-400 leading-relaxed">
-                      Agrega el <span class="font-bold">autor</span> y la <span class="font-bold">fuente</span> de cada lectura desde el gestor de textos. Si los dejas vacíos se mostrarán como <span class="font-bold">No identificada</span>.
+                      Agrega el <span class="font-bold">autor</span> y la <span class="font-bold">fuente</span> de cada lectura desde el gestor de textos. Si los dejas vacíos, la IA intentará detectarlos; si no los encuentra, se citará el <span class="font-bold">nombre del archivo subido</span>.
                     </p>
                   </div>
                   <LectoSistemTextoDropzone
@@ -843,7 +843,7 @@ onMounted(async () => {
                         v-model="texto.autor"
                         type="text"
                         maxlength="200"
-                        placeholder="No identificada"
+                        placeholder="Opcional: la IA lo detectará"
                         class="w-full bg-slate-50 dark:bg-slate-700 border border-slate-300 dark:border-slate-600 rounded-xl py-2 px-3 text-xs font-bold text-slate-700 dark:text-slate-200 placeholder:font-normal placeholder:text-slate-400 dark:placeholder:text-slate-500 outline-none focus:ring-2 focus:ring-teal-500/50 focus:border-teal-500 transition-all"
                       />
                     </div>
@@ -856,7 +856,7 @@ onMounted(async () => {
                         v-model="texto.fuente"
                         type="text"
                         maxlength="300"
-                        placeholder="No identificada"
+                        placeholder="Opcional: la IA lo detectará"
                         class="w-full bg-slate-50 dark:bg-slate-700 border border-slate-300 dark:border-slate-600 rounded-xl py-2 px-3 text-xs font-bold text-slate-700 dark:text-slate-200 placeholder:font-normal placeholder:text-slate-400 dark:placeholder:text-slate-500 outline-none focus:ring-2 focus:ring-teal-500/50 focus:border-teal-500 transition-all"
                       />
                     </div>

@@ -681,8 +681,10 @@ IMPORTANTE: El texto de lectura ya fue proporcionado por el usuario. En el campo
         elif tipo_textual or formato_textual:
             texto_lectura = "Debes GENERAR un texto original que cumpla con el TIPO y FORMATO especificados arriba."
 
-        # Tema de la lectura. Solo aplica al modo "Generar con IA": cuando se
-        # usan textos propios, el contenido ya está definido por el docente.
+        # Tema de la lectura / origen de los textos propios.
+        # - "Generar con IA": se pide el tema.
+        # - "Usar mis textos": se pide detectar autor y fuente en el contenido;
+        #   el nombre del archivo queda como respaldo en el backend.
         instruccion_origen = ""
         if not textos_base:
             instruccion_origen = "\n**TEMA DE LA LECTURA (Muy Importante):**\n"
@@ -697,6 +699,19 @@ IMPORTANTE: El texto de lectura ya fue proporcionado por el usuario. En el campo
                     "(por ejemplo, tradiciones, medio ambiente, tecnología en la escuela "
                     "o convivencia escolar) e indícalo en el campo 'tema' del JSON.\n"
                 )
+        else:
+            instruccion_origen = (
+                "\n**ORIGEN DE LOS TEXTOS PROPORCIONADOS (Muy Importante):**\n"
+                "- Para cada texto, busca en su propio contenido menciones explícitas del "
+                "autor y de la fuente (nombre del autor, libro, revista, periódico, "
+                "institución, URL, página, etc.).\n"
+                "- No inventes ni deduzcas datos que no aparezcan escritos en el texto.\n"
+                "- Devuelve el arreglo 'origen_lecturas' con un objeto por texto: "
+                "{\"indice\": 1, \"autor\": \"...\", \"fuente\": \"...\"}.\n"
+                "- Si no encuentras el autor o la fuente, deja ese campo como cadena "
+                "vacía (\"\"). No uses el nombre del archivo ni el título como autor o "
+                "fuente: el sistema los usará como respaldo.\n"
+            )
 
         instruccion_lectura_item = (
             "3. La lectura ya fue proporcionada por el usuario, por lo que en el campo 'lectura' del JSON debes escribir ÚNICAMENTE '[Texto base proporcionado]' (o '[Ver textos proporcionados]') sin duplicar el texto en la respuesta."
@@ -770,6 +785,13 @@ IMPORTANTE: Responde ÚNICAMENTE con un JSON válido con esta estructura exacta:
                 "justificacion": "Breve explicación de por qué es correcta",
                 "retroalimentacion_correcta": "2-3 oraciones motivadoras para el estudiante que respondió correctamente. Felicítalo y refuerza por qué esa opción es la correcta, referenciando el texto.",
                 "retroalimentacion_incorrecta": "2-3 oraciones amables y motivadoras para el estudiante que se equivocó. Explica por qué su opción no es correcta y por qué la respuesta correcta sí lo es, referenciando el texto."
+            }}
+        ],
+        "origen_lecturas": [
+            {{
+                "indice": 1,
+                "autor": "autor detectado en el texto o cadena vacía",
+                "fuente": "fuente detectada en el texto o cadena vacía"
             }}
         ]
     }}
@@ -856,20 +878,46 @@ IMPORTANTE: Responde ÚNICAMENTE con un JSON válido con esta estructura exacta:
             # Metadatos de la lectura:
             # - "Generar con IA": solo se indica el tema y que fue generado por
             #   el sistema (no se inventan autor ni fuente).
-            # - "Usar mis textos": autor y fuente de cada lectura; si el docente
-            #   no los escribió se marcan como "No identificada".
+            # - "Usar mis textos": el docente puede escribir autor/fuente; si no,
+            #   se usan los que la IA detecte en el propio texto. Si tampoco se
+            #   detectan, se cita el nombre del archivo subido como fuente.
+            origenes_ia: dict[int, dict] = {}
+            for item in examen.pop("origen_lecturas", None) or []:
+                if not isinstance(item, dict):
+                    continue
+                try:
+                    indice = int(item.get("indice"))
+                except (TypeError, ValueError):
+                    continue
+                origenes_ia[indice] = item
+
             if textos_base:
                 examen.pop("tema", None)
                 examen.pop("autor", None)
                 examen.pop("fuente", None)
                 lecturas_out = []
-                for t in textos_base:
+                for indice, t in enumerate(textos_base, start=1):
                     titulo = str(t.get("titulo") or "").strip()
+                    origen_ia = origenes_ia.get(indice, {})
+                    autor = (
+                        _limpiar_metadato(t.get("autor"), 200)
+                        or _limpiar_metadato(origen_ia.get("autor"), 200)
+                    )
+                    respaldo_fuente = (
+                        _limpiar_metadato(t.get("archivo"), 300)
+                        or _limpiar_metadato(titulo, 300)
+                        or "No identificada"
+                    )
+                    fuente = (
+                        _limpiar_metadato(t.get("fuente"), 300)
+                        or _limpiar_metadato(origen_ia.get("fuente"), 300)
+                        or respaldo_fuente
+                    )
                     lecturas_out.append({
                         "titulo": titulo,
                         "texto": str(t.get("texto") or ""),
-                        "autor": _limpiar_metadato(t.get("autor"), 200) or "No identificada",
-                        "fuente": _limpiar_metadato(t.get("fuente"), 300) or "No identificada",
+                        "autor": autor,
+                        "fuente": fuente,
                     })
                 if len(textos_base) == 1:
                     examen["lectura"] = textos_base[0]["texto"]

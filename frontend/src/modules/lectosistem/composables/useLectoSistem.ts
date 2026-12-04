@@ -171,6 +171,15 @@ export function useLectoSistem() {
     return files && files.length > 0 ? files : null;
   };
 
+  /** Nombre del archivo subido para citarlo si la IA no detecta autor/fuente. */
+  const archivoDeTexto = (texto: TextoBaseItem): string => {
+    const archivos = texto.filesMetadata?.archivos ?? [];
+    if (archivos.length === 0) return '';
+    const primero = archivos[0]?.filename ?? '';
+    if (archivos.length === 1) return primero;
+    return `${primero} (+${archivos.length - 1} más)`;
+  };
+
   const resultado = ref<{
     grado: string;
     desempenos_usados: string;
@@ -430,6 +439,7 @@ export function useLectoSistem() {
               texto: t.texto.trim(),
               autor: t.autor.trim(),
               fuente: t.fuente.trim(),
+              archivo: archivoDeTexto(t),
             }))
           : undefined
       });

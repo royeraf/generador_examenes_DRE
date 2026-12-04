@@ -136,7 +136,7 @@ export interface GenerarPreguntasRequest {
   nivel_dificultad: 'basico' | 'intermedio' | 'avanzado';
   cantidad: number;
   texto_base?: string;
-  textos_base?: { titulo: string; texto: string; autor?: string; fuente?: string }[];
+  textos_base?: { titulo: string; texto: string; autor?: string; fuente?: string; archivo?: string }[];
   desempeno_ids?: number[];
   tipo_textual?: string;
   formato_textual?: string;
